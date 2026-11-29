@@ -390,6 +390,54 @@ bool DrumKeysAreDefault(const Options& o, bool four_lanes) {
   return true;
 }
 
+bool KeyboardSings(const Options& o) {
+  return game::kHasMicrophones && PartOf(o.device_subtypes, kKeyboardKey) == kPartVocals;
+}
+
+// The keyboard's layouts as an Xbox 360 controller, in Bind's order (lstick up, down, left, right, press; rstick the
+// same; A, B, X, Y; LB, RB, LT, RT; D-pad up, down, left, right; Start, Back). No key twice in a layout. Researched
+// 2026-11-29 (Rock Band 2's local_docs/evidence/31): the emulators' keyboard defaults and Windows' own conventions.
+// The first (recommended) puts WASD on the left stick and the D-pad together, on purpose.
+const std::vector<PadLayout> kPadLayouts = {
+    // Recommended (Gustavo's own after trying the others, 2026-11-29, with Escape for Start): WASD both the left stick
+    // and the D-pad (the arrows too), Return A, Backspace B, X / Z X / Y, Q / E LB / RB, 1 / 3 the triggers, 2 the left
+    // stick's click, Escape Start, Tab Back; no right stick (a singer's controller has no use for it).
+    {"recommended",
+     {"W", "S", "A", "D", "2", "", "", "", "", "", "Return", "Backspace", "X", "Z", "Q", "E", "1", "3", "Up,W", "Down,S",
+      "Left,A", "Right,D", "Escape", "Tab"}},
+    // Windows' menus (Microsoft's arrows = D-pad, Enter = A, Escape = B), Steam's Tab = Back, RPG Maker's PageUp /
+    // PageDown = LB / RB; Start on Space. Keys named alike on any keyboard; a singer's menus with the right hand.
+    {"menus",
+     {"W", "S", "A", "D", "F", "I", "K", "J", "L", "H", "Return", "Escape", "Backspace", "Delete", "PageUp", "PageDown",
+      "Home", "End", "Up", "Down", "Left", "Right", "Space", "Tab"}},
+    // PCSX2's and DuckStation's defaults: WASD, the face buttons as a diamond on I / J / K / L, the D-pad on the arrows.
+    {"pcsx2",
+     {"W", "S", "A", "D", "2", "T", "G", "F", "H", "4", "K", "L", "J", "I", "Q", "E", "1", "3", "Up", "Down", "Left",
+      "Right", "Return", "Backspace"}},
+    // RetroArch's, PPSSPP's and RPG Maker's: the D-pad on the arrows, Z confirms and X goes back.
+    {"retro",
+     {"I", "K", "J", "L", "H", "Home", "End", "Delete", "PageDown", "PageUp", "Z", "X", "A", "S", "Q", "W", "1", "2", "Up",
+      "Down", "Left", "Right", "Return", "Backspace"}},
+    // Xenia's (the SDK's mnk driver's defaults, with its second keys).
+    {"xenia",
+     {"W", "S", "A", "D", "F", "Up", "Down", "Left", "Right", "K", "Semicolon,Space", "Quote,Backspace", "L", "P", "1",
+      "3", "Q,I", "E,O", "Shift+Up", "Shift+Down", "Shift+Left", "Shift+Right", "X,Return", "Z,Tab"}},
+};
+
+int PadLayoutOf(const Options& o) {
+  for (size_t l = 0; l < kPadLayouts.size(); ++l) {
+    bool same = true;
+    for (int i = 0; i < int(Bind::kCount) && same; ++i) same = o.pad_binds[size_t(i)] == kPadLayouts[l].keys[size_t(i)];
+    if (same) return int(l);
+  }
+  return -1;
+}
+
+void ApplyPadLayout(Options& o, int layout) {
+  if (layout < 0 || size_t(layout) >= kPadLayouts.size()) return;
+  for (int i = 0; i < int(Bind::kCount); ++i) o.pad_binds[size_t(i)] = kPadLayouts[size_t(layout)].keys[size_t(i)];
+}
+
 namespace {
 
 std::string_view TrimView(std::string_view s) {
@@ -817,6 +865,13 @@ Options OptionsFromConfig(const Config& c, unsigned primary_dpi) {
       o.drum_binds[size_t(i)] = it != c.end() ? it->second : DefaultDrumKeys(i, four);
     }
     FitDrumKeys(o);
+  }
+  // The singer's controller keys (3.41): their own, or the first layout. Before 3.41 the keyboard sang with the guitar's
+  // keys as keybind_*, read above as the guitar's.
+  ApplyPadLayout(o, 0);
+  for (int i = 0; i < int(Bind::kCount); ++i) {
+    auto it = c.find(std::string("launcher_pad_") + kBinds[i].cvar);
+    if (it != c.end()) o.pad_binds[size_t(i)] = it->second;
   }
 
   o.any_frame_rate = GetBool(c, "launcher_any_frame_rate", false);
@@ -1496,14 +1551,25 @@ bool SaveOptions(const Settings& s) {
     std::snprintf(text, sizeof(text), "%.2f", double(o.mnk_sensitivity));
     f << "mnk_sensitivity = " << text << "\n";
   }
-  // The keys of what the keyboard plays; while it plays drums the guitar's are kept for later.
+  // The keys of what the keyboard plays; while it plays drums or sings the guitar's are kept for later.
+  const bool keyboard_sings = KeyboardSings(o);
   for (int i = 0; i < int(Bind::kCount); ++i) {
-    f << kBinds[i].cvar << " = \"" << (keyboard_drums ? o.drum_binds[size_t(i)] : o.binds[i]) << "\"\n";
+    f << kBinds[i].cvar << " = \""
+      << (keyboard_drums ? o.drum_binds[size_t(i)] : keyboard_sings ? o.pad_binds[size_t(i)] : o.binds[i]) << "\"\n";
   }
   if (game::kHasDrums) {
     for (int i = 0; i < int(Bind::kCount); ++i) {
       f << "launcher_drums_" << kBinds[i].cvar << " = \"" << o.drum_binds[size_t(i)] << "\"\n";
-      if (keyboard_drums) f << "launcher_guitar_" << kBinds[i].cvar << " = \"" << o.binds[i] << "\"\n";
+    }
+  }
+  if (game::kHasMicrophones) {
+    for (int i = 0; i < int(Bind::kCount); ++i) {
+      f << "launcher_pad_" << kBinds[i].cvar << " = \"" << o.pad_binds[size_t(i)] << "\"\n";
+    }
+  }
+  if (keyboard_drums || keyboard_sings) {
+    for (int i = 0; i < int(Bind::kCount); ++i) {
+      f << "launcher_guitar_" << kBinds[i].cvar << " = \"" << o.binds[i] << "\"\n";
     }
   }
   // The controllers' layouts: per SDL gamepad type, which button presses each Xbox 360 control

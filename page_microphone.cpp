@@ -293,7 +293,9 @@ float App::KitRow(ImVec2 origin, float width, const std::string& key, bool real_
 }
 
 std::array<std::string, int(Bind::kCount)>& App::KeyBinds() {
-  return KeyboardDrums(settings_.o) ? settings_.o.drum_binds : settings_.o.binds;
+  return KeyboardDrums(settings_.o)   ? settings_.o.drum_binds
+         : KeyboardSings(settings_.o) ? settings_.o.pad_binds
+                                      : settings_.o.binds;
 }
 
 void App::UpdateMicMeter() {

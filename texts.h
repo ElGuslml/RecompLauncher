@@ -677,6 +677,16 @@ struct Texts {
   const char* drum_kit;
   const char* drum_kit_five;
   const char* drum_kit_four;
+  // The keyboard as the singer's controller (3.41): the Layout row and kPadLayouts' names (settings.cpp's ids menus,
+  // pcsx2, retro, xenia), and the name of keys of the player's own.
+  const char* pad_layout;
+  const char* pad_layout_recommended;
+  const char* pad_layout_menus;
+  const char* pad_layout_pcsx2;
+  const char* pad_layout_retro;
+  const char* pad_layout_xenia;
+  const char* pad_layout_custom;
+  const char* help_tip_pad_layout;
   const char* help_tip_drum_kit;
   // Launcher 3.20: Settings > Online (game::kHasOnline).
   const char* nav_online;

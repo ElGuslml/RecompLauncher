@@ -2,6 +2,29 @@
 
 The launcher's versions (`launcher_version.h`). Each game shows its own version beside it.
 
+## 3.41.0
+
+The keyboard as the singer's controller (2026-11-29, Rock Band 2, Gustavo: with Vocals chosen, no guitar's frets,
+strum and effects, "en voz solo necesitas un micrófono y control"; then the best layouts to emulate an Xbox 360
+controller, "la actual está algo confusa"):
+- While the keyboard's Instrument is Vocals (`game::kHasMicrophones`), the Keyboard page shows an Xbox 360
+  controller's controls in their groups (movement, camera, buttons, D-pad), as for a game without functions of its
+  own, and the key notices name them so (`BindName`); the "strum when a fret is pressed" switch is the guitar's only.
+- Its keys are its own (`Options::pad_binds`, `launcher_pad_keybind_*`), written as `keybind_*` while the keyboard
+  sings, the guitar's kept as `launcher_guitar_keybind_*` (as the drums' since 3.19.1): the guitar's and the drums'
+  keys do not change. Before 3.41 the keyboard sang with the guitar's keys; those stay the guitar's.
+- A Layout row (`kPadLayouts`, settings.cpp) fills them: Recommended (Gustavo's after trying the others: WASD or the
+  arrows for the D-pad and WASD the left stick, Enter = A, Backspace = B, X / Z = X / Y, Q / E = LB / RB, 1 / 3 the
+  triggers, Escape = Start, Tab = Back, no right stick),
+  Windows menus (arrows = D-pad, Enter = A, Escape = B, Space = Start, Tab = Back, PageUp / PageDown = LB / RB), PCSX2's
+  WASD + IJKL, RetroArch's arrows + Z/X, and Xenia's (the SDK's defaults); the first is the default and Reset applies
+  it; keys changed by hand read as the player's own. Researched from the emulators' keyboard defaults and Windows'
+  conventions (Rock Band 2's `local_docs/evidence/31`); a help tip describes them.
+- Escape can be assigned like any other key (Gustavo: "quiero que me dejes asignar ESC"), in every key set: it no
+  longer cancels an assignment, which ends by itself after 6 seconds without a key (`App::kListenTimeout`) or with B on
+  a controller; the Esc tip says so.
+Guitar and drums as before; a game without microphones unchanged.
+
 ## 3.40.0
 
 Saved games read as downloadable content (2026-11-28, Rock Band 2: the songs exported from the first Rock Band, each a

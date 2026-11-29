@@ -394,6 +394,10 @@ class App {
   // The Controls tab's keyboard.
   int listen_bind_ = -1;  // the Bind whose key is being assigned, or -1
   int listen_slot_ = 0;   // 0 = primary, 1 = secondary
+  // When the key's assignment began: it ends by itself after kListenTimeout without a key (3.41: Escape is assignable,
+  // so the keyboard alone cancels by waiting).
+  std::chrono::steady_clock::time_point listen_started_{};
+  static constexpr std::chrono::seconds kListenTimeout{6};
   uint8_t held_modifiers_ = 0;
   bool modifier_pressed_ = false;
   SDL_Scancode modifier_first_ = SDL_SCANCODE_UNKNOWN;  // the first of them pressed: alone, it is the key
