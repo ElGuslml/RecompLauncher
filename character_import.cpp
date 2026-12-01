@@ -207,6 +207,11 @@ std::string Fixed6(const std::array<double, 3>& v) {
   return s;
 }
 
+std::string LowerAscii(std::string s) {
+  for (char& c : s) c = char(std::tolower(uint8_t(c)));
+  return s;
+}
+
 struct Failure : std::runtime_error {
   using std::runtime_error::runtime_error;
 };
@@ -223,6 +228,107 @@ void WriteFile(const std::filesystem::path& path, std::string_view text) {
   f.write(text.data(), std::streamsize(text.size()));
   if (!f) throw Failure("cannot write " + Utf8(path));
 }
+
+// WoR's own skeletons the characters are built against: each preset's guitar and drummer skeleton, and the generic
+// drummer's bind pose (the sticks' rule).
+struct WorRefs {
+  struct Reference {
+    std::vector<uint8_t> guitar, drummer;
+    gh::Skeleton skeleton;
+  };
+  std::map<std::string, Reference> presets;
+  std::map<uint32_t, std::array<double, 3>> male;
+
+  explicit WorRefs(const std::filesystem::path& wor_archives) {
+    std::vector<gh::ArchiveReader> archives(2);
+    if (!archives[0].Open(wor_archives / "cas_pieces.pak.xen", wor_archives / "cas_pieces.pab.xen") ||
+        !archives[1].Open(wor_archives / "cas_globalarchive.pak.xen", wor_archives / "cas_globalarchive.pab.xen")) {
+      throw Failure("WoR's cas_pieces / cas_globalarchive not found in " + Utf8(wor_archives));
+    }
+    for (const WorPreset& p : kPresets) {
+      Reference r;
+      r.guitar = ArchiveFile(archives, std::string("skeletons\\GH_Rocker_") + p.body + ".ske");
+      r.drummer = ArchiveFile(archives, std::string("skeletons\\GH_Drummer_") + p.body + ".ske");
+      r.skeleton = gh::ReadSkeleton(r.guitar);
+      presets[p.like] = std::move(r);
+    }
+    male = gh::BindPositions(gh::ReadSkeleton(ArchiveFile(archives, "skeletons\\GH_Drummer_Male.ske")));
+  }
+
+  // The preset of the character's sex whose skeleton is closest (the first on a tie, in kPresets' order).
+  std::string ClosestLike(const gh::Skeleton& s, bool female) const {
+    std::string like;
+    double best = INFINITY;
+    for (const WorPreset& p : kPresets) {
+      if (p.female != female) continue;
+      const double d = Distance(s, presets.at(p.like).skeleton);
+      if (like.empty() || d < best) {
+        like = p.like;
+        best = d;
+      }
+    }
+    return like;
+  }
+};
+
+// A character's WoR guitar and drummer skeletons (WoR's names, parents and instrument bones from its like body's,
+// the rest where the character has them) and its drum sticks' offsets by the game's rule: the drummer skeleton's
+// bones minus GH_Drummer_Male's, z negated.
+struct Skeletons {
+  std::vector<uint8_t> guitar, drummer;
+  std::array<double, 3> left, right;
+};
+Skeletons BuildSkeletons(const WorRefs& refs, const std::string& like, const gh::Skeleton& character) {
+  const WorRefs::Reference& ref = refs.presets.at(like);
+  const std::set<uint32_t> inst = gh::InstrumentBones(ref.guitar, ref.drummer);
+  Skeletons out;
+  out.guitar = gh::BuildSkeleton(character, ref.guitar, inst);
+  out.drummer = gh::BuildSkeleton(character, ref.drummer, inst);
+  const auto ours = gh::BindPositions(gh::ReadSkeleton(out.drummer));
+  for (int k = 0; k < 3; ++k) {
+    const double flip = k == 2 ? -1.0 : 1.0;
+    out.left[k] = (ours.at(kStickLeft)[k] - refs.male.at(kStickLeft)[k]) * flip;
+    out.right[k] = (ours.at(kStickRight)[k] - refs.male.at(kStickRight)[k]) * flip;
+  }
+  return out;
+}
+
+// The pack's three files: pak\archive\cas_imported_<game>.pak.xen (the index), .pab.xen (written as the files
+// come) and .txt (the definitions).
+class PackWriter {
+ public:
+  PackWriter(const std::filesystem::path& out_dir, const std::string& game)
+      : dir_(out_dir / "files" / "data" / "pak" / "archive"), stem_("cas_imported_" + game) {
+    std::filesystem::create_directories(dir_);
+    pab_.open(dir_ / (stem_ + ".pab.xen"), std::ios::binary);
+    if (!pab_) throw Failure("cannot write " + Utf8(dir_ / (stem_ + ".pab.xen")));
+    archive_ = std::make_unique<gh::ArchiveWriter>(pab_);
+  }
+  gh::ArchiveWriter& archive() { return *archive_; }
+  std::string defs;
+
+  // One [character] block of the definitions.
+  void Define(const std::vector<std::pair<std::string, std::string>>& fields) {
+    defs += "[character]\n";
+    for (const auto& [k, v] : fields) defs += k + "=" + v + "\n";
+    defs += "\n";
+  }
+
+  uint64_t Finish() {
+    pab_.close();
+    if (!pab_) throw Failure("cannot write " + Utf8(dir_ / (stem_ + ".pab.xen")));
+    const std::vector<uint8_t> index = archive_->Index();
+    WriteFile(dir_ / (stem_ + ".pak.xen"), std::string_view(reinterpret_cast<const char*>(index.data()), index.size()));
+    WriteFile(dir_ / (stem_ + ".txt"), defs);
+    return archive_->data_size() + index.size() + defs.size();
+  }
+
+ private:
+  std::filesystem::path dir_;
+  std::string stem_;
+  std::ofstream pab_;
+  std::unique_ptr<gh::ArchiveWriter> archive_;
+};
 
 ImportResult ImportGh3(const SourceFiles& files, const std::filesystem::path& wor_archives,
                        const std::filesystem::path& out_dir, const ImportTexts& texts,
@@ -243,34 +349,11 @@ ImportResult ImportGh3(const SourceFiles& files, const std::filesystem::path& wo
       gh3_skeletons[e.name].assign(global.begin() + e.at, global.begin() + e.at + e.size);
     }
   }
-  // WoR's own: the presets' guitar and drummer skeletons, the generic drummer's (the sticks' rule).
-  std::vector<gh::ArchiveReader> archives(2);
-  if (!archives[0].Open(wor_archives / "cas_pieces.pak.xen", wor_archives / "cas_pieces.pab.xen") ||
-      !archives[1].Open(wor_archives / "cas_globalarchive.pak.xen", wor_archives / "cas_globalarchive.pab.xen")) {
-    throw Failure("WoR's cas_pieces / cas_globalarchive not found in " + Utf8(wor_archives));
-  }
-  struct Reference {
-    std::vector<uint8_t> guitar, drummer;
-    gh::Skeleton skeleton;
-  };
-  std::map<std::string, Reference> refs;
-  for (const WorPreset& p : kPresets) {
-    Reference r;
-    r.guitar = ArchiveFile(archives, std::string("skeletons\\GH_Rocker_") + p.body + ".ske");
-    r.drummer = ArchiveFile(archives, std::string("skeletons\\GH_Drummer_") + p.body + ".ske");
-    r.skeleton = gh::ReadSkeleton(r.guitar);
-    refs[p.like] = std::move(r);
-  }
-  const auto male = gh::BindPositions(gh::ReadSkeleton(ArchiveFile(archives, "skeletons\\GH_Drummer_Male.ske")));
-
+  const WorRefs refs(wor_archives);
   const std::vector<Job> jobs = Gh3Jobs(files);
   if (jobs.empty()) throw Failure("no GH III character found in " + files.Describe());
-  const std::filesystem::path archive_dir = out_dir / "files" / "data" / "pak" / "archive";
-  std::filesystem::create_directories(archive_dir);
-  std::ofstream pab(archive_dir / "cas_imported_gh3.pab.xen", std::ios::binary);
-  if (!pab) throw Failure("cannot write " + Utf8(archive_dir / "cas_imported_gh3.pab.xen"));
-  gh::ArchiveWriter archive(pab);
-  std::string defs = "# GH III's playable cast, imported by the launcher from " + files.Describe() + "\n\n";
+  PackWriter pack(out_dir, "gh3");
+  pack.defs = "# GH III's playable cast, imported by the launcher from " + files.Describe() + "\n\n";
   struct Done {
     std::string rocker, drum, like;
     std::array<double, 3> left, right;
@@ -288,21 +371,8 @@ ImportResult ImportGh3(const SourceFiles& files, const std::filesystem::path& wo
       continue;
     }
     const gh::Skeleton gskel = gh::ReadSkeleton(gsk->second);
-    std::string like;
-    if (job.twin && refs.count(job.twin)) {
-      like = job.twin;
-    } else {
-      double best = INFINITY;
-      for (const WorPreset& p : kPresets) {
-        if (p.female != job.female) continue;
-        const double d = Distance(gskel, refs[p.like].skeleton);
-        if (like.empty() || d < best) {
-          like = p.like;
-          best = d;
-        }
-      }
-    }
-    const Reference& ref = refs[like];
+    const std::string like =
+        job.twin && refs.presets.count(job.twin) ? std::string(job.twin) : refs.ClosestLike(gskel, job.female);
     const std::string base = job.who + "_" + std::to_string(job.outfit) +
                              (job.colour == 1 ? "" : "_c" + std::to_string(job.colour));
     const auto pak = files.Read(job.pak);
@@ -314,31 +384,25 @@ ImportResult ImportGh3(const SourceFiles& files, const std::filesystem::path& wo
     }
     std::vector<uint8_t> wor_skin;
     try {
-      wor_skin = gh::Gh5SkinToWor(gh::Gh3SkinToGh5(skin, gskel, ref.skeleton.names, gh::Key(base)));
+      wor_skin = gh::Gh5SkinToWor(
+          gh::Gh3SkinToGh5(skin, gskel, refs.presets.at(like).skeleton.names, gh::Key(base)));
     } catch (const std::runtime_error& e) {
       result.skipped.push_back(stem + ": " + e.what());
       continue;
     }
     const std::string mesh = "models\\GH3\\" + job.who + "\\" + base;
-    archive.Add(mesh + ".skin", wor_skin);
-    archive.Add(mesh + ".tex", tex);
+    pack.archive().Add(mesh + ".skin", wor_skin);
+    pack.archive().Add(mesh + ".tex", tex);
     const auto key = std::make_pair(job.who, job.outfit);
     if (!skeletons_done.count(key)) {
-      const std::set<uint32_t> inst = gh::InstrumentBones(ref.guitar, ref.drummer);
-      const std::vector<uint8_t> guitar = gh::BuildSkeleton(gskel, ref.guitar, inst);
-      const std::vector<uint8_t> drummer = gh::BuildSkeleton(gskel, ref.drummer, inst);
+      const Skeletons sk = BuildSkeletons(refs, like, gskel);
       Done d;
       d.rocker = "skeletons\\GH3_Rocker_" + job.who + "_" + std::to_string(job.outfit);
       d.drum = "skeletons\\GH3_Drummer_" + job.who + "_" + std::to_string(job.outfit);
-      archive.Add(d.rocker + ".ske", guitar);
-      archive.Add(d.drum + ".ske", drummer);
-      // The sticks' offsets by the game's rule: the drummer skeleton's bones minus GH_Drummer_Male's, z negated.
-      const auto ours = gh::BindPositions(gh::ReadSkeleton(drummer));
-      for (int k = 0; k < 3; ++k) {
-        const double flip = k == 2 ? -1.0 : 1.0;
-        d.left[k] = (ours.at(kStickLeft)[k] - male.at(kStickLeft)[k]) * flip;
-        d.right[k] = (ours.at(kStickRight)[k] - male.at(kStickRight)[k]) * flip;
-      }
+      pack.archive().Add(d.rocker + ".ske", sk.guitar);
+      pack.archive().Add(d.drum + ".ske", sk.drummer);
+      d.left = sk.left;
+      d.right = sk.right;
       d.like = like;
       skeletons_done[key] = d;
     }
@@ -346,30 +410,128 @@ ImportResult ImportGh3(const SourceFiles& files, const std::filesystem::path& wo
     const std::string variant =
         texts.outfit + " " + std::to_string(job.outfit) +
         (job.colour == 1 ? "" : " \xC2\xB7 " + texts.style + " " + std::to_string(job.colour));
-    std::string who_lower = job.who;
-    for (char& c : who_lower) c = char(std::tolower(uint8_t(c)));
-    defs += "[character]\n";
-    defs += "id=GH3_" + base + "\n";
-    defs += "name=" + job.name + " (GH III, " + variant + ")\n";
-    defs += "mesh=" + mesh + "\n";
-    defs += "body_skeleton=" + d.rocker + "\n";
-    defs += "body_skeleton2=" + d.drum + "\n";
-    defs += "skeleton_id=gh3_rocker_" + who_lower + "_" + std::to_string(job.outfit) + "\n";
-    defs += "stick_left=" + Fixed6(d.left) + "\n";
-    defs += "stick_right=" + Fixed6(d.right) + "\n";
-    defs += "like=" + d.like + "\n";
-    defs += "game=gh3\ngroup=" + who_lower + "\ngroup_name=" + job.name + "\nvariant=" + variant + "\n\n";
+    const std::string who_lower = LowerAscii(job.who);
+    pack.Define({{"id", "GH3_" + base},
+                 {"name", job.name + " (GH III, " + variant + ")"},
+                 {"mesh", mesh},
+                 {"body_skeleton", d.rocker},
+                 {"body_skeleton2", d.drum},
+                 {"skeleton_id", "gh3_rocker_" + who_lower + "_" + std::to_string(job.outfit)},
+                 {"stick_left", Fixed6(d.left)},
+                 {"stick_right", Fixed6(d.right)},
+                 {"like", d.like},
+                 {"game", "gh3"},
+                 {"group", who_lower},
+                 {"group_name", job.name},
+                 {"variant", variant}});
     ++result.characters;
   }
   if (progress) progress(done, int(jobs.size()));
-  pab.close();
-  if (!pab) throw Failure("cannot write " + Utf8(archive_dir / "cas_imported_gh3.pab.xen"));
-  const std::vector<uint8_t> index = archive.Index();
-  WriteFile(archive_dir / "cas_imported_gh3.pak.xen",
-            std::string_view(reinterpret_cast<const char*>(index.data()), index.size()));
-  WriteFile(archive_dir / "cas_imported_gh3.txt", defs);
-  result.bytes = archive.data_size() + index.size() + defs.size();
+  result.bytes = pack.Finish();
   if (result.characters == 0) throw Failure("no GH III character could be converted");
+  return result;
+}
+
+// --- GH Metallica's cast (local_docs/evidence/91_ghm_characters/build_ghm_cast.py) -----------------------------------
+
+// CAS_Full_Body's looks (scripts\create_a_rocker\car_rocker_full_body.qb): the mesh (models\talent\), its skeleton
+// (skeletons\, the first entry of each mesh), the character, its name, the look (an outfit, or 0 for the zombie).
+struct GhmLook {
+  const char* mesh;
+  const char* skeleton;
+  const char* who;
+  const char* name;
+  int look;
+};
+constexpr GhmLook kGhmLooks[] = {
+    {"jameshetfield", "gh_rocker_male_james", "James", "James Hetfield", 1},
+    {"jameshetfield_alt", "gh_rocker_male_james_alt", "James", "James Hetfield", 2},
+    {"jameshetfield_zomb", "gh_rocker_male_james", "James", "James Hetfield", 0},
+    {"kirkhammett", "gh_rocker_male_kirk", "Kirk", "Kirk Hammett", 1},
+    {"kirkhammett_alt", "gh_rocker_male_kirk_alt", "Kirk", "Kirk Hammett", 2},
+    {"kirkhammett_zomb", "gh_rocker_male_kirk_zomb", "Kirk", "Kirk Hammett", 0},
+    {"robtrujillo", "gh_rocker_male_rob", "Rob", "Robert Trujillo", 1},
+    {"robtrujillo_alt", "gh_rocker_male_rob_alt", "Rob", "Robert Trujillo", 2},
+    {"robtrujillo_zomb", "gh_rocker_male_rob", "Rob", "Robert Trujillo", 0},
+    {"larsulrich", "gh_rocker_male_larsulrich", "Lars", "Lars Ulrich", 1},
+    {"larsulrich_alt", "gh_rocker_male_larsu_alt", "Lars", "Lars Ulrich", 2},
+    {"larsulrich_zomb", "gh_rocker_male_larsulrich", "Lars", "Lars Ulrich", 0},
+    {"lemmykilmister", "gh_rocker_male_lemmy", "Lemmy", "Lemmy", 1},
+    {"kingdiamond", "gh_rocker_male_kingd", "KingDiamond", "King Diamond", 1},
+    {"zachharmon", "gh_rocker_male_zachharmon", "Zach", "Zach Harmon", 1},
+    {"zachharmon_alt", "gh_rocker_male_zachharmon", "Zach", "Zach Harmon", 2},
+};
+constexpr const char* kGhmParts = "DATA/PAK/CAS/cas_full_parts.pak.xen";
+constexpr const char* kGhmSkeletons = "DATA/COMPRESSED/PAK/global_rag_skel.pak.xen";
+
+// A pak's files by their full path's key (the World Tour-era ones unwrapped).
+std::unordered_map<uint32_t, std::vector<uint8_t>> PakFiles(const SourceFiles& files, const char* path) {
+  const auto raw = files.Read(path);
+  if (!raw) throw Failure(std::string(path) + " not found in " + files.Describe());
+  const std::vector<uint8_t> pak = gh::Inflate(*raw);
+  std::unordered_map<uint32_t, std::vector<uint8_t>> out;
+  for (const gh::PakEntry& e : gh::PakEntries(pak)) {
+    out[e.full] = gh::Unwrap(std::span<const uint8_t>(pak).subspan(e.at, e.size));
+  }
+  return out;
+}
+
+ImportResult ImportGhm(const SourceFiles& files, const std::filesystem::path& wor_archives,
+                       const std::filesystem::path& out_dir, const ImportTexts& texts,
+                       const std::function<void(int, int)>& progress, const std::atomic<bool>* cancel) {
+  ImportResult result;
+  const auto parts = PakFiles(files, kGhmParts);
+  const auto skeletons = PakFiles(files, kGhmSkeletons);
+  const WorRefs refs(wor_archives);
+  PackWriter pack(out_dir, "ghm");
+  pack.defs = "# GH Metallica's characters, imported by the launcher from " + files.Describe() + "\n\n";
+  const int total = int(std::size(kGhmLooks));
+  int done = 0;
+  for (const GhmLook& look : kGhmLooks) {
+    if (cancel && cancel->load()) throw Failure("cancelled");
+    if (progress) progress(done, total);
+    ++done;
+    auto sk = skeletons.find(gh::Key(std::string("skeletons\\") + look.skeleton + ".ske"));
+    auto skin = parts.find(gh::Key(std::string("models\\talent\\") + look.mesh + ".skin"));
+    auto tex = parts.find(gh::Key(std::string("models\\talent\\") + look.mesh + ".tex"));
+    if (sk == skeletons.end() || skin == parts.end() || tex == parts.end()) {
+      result.skipped.push_back(std::string(look.mesh) + ": its skin, texture or skeleton not found");
+      continue;
+    }
+    const std::string base = std::string(look.who) + "_" + (look.look ? std::to_string(look.look) : "zomb");
+    try {
+      const gh::Skeleton skel = gh::ReadSkeleton(sk->second);
+      const std::string like = refs.ClosestLike(skel, false);
+      const std::vector<uint8_t> wor_skin = gh::Gh5SkinToWor(gh::WtSkinToGh5(skin->second, gh::Key(base)));
+      const Skeletons built = BuildSkeletons(refs, like, skel);
+      const std::string mesh = std::string("models\\GHM\\") + look.who + "\\" + base;
+      const std::string rocker = "skeletons\\GHM_Rocker_" + base, drum = "skeletons\\GHM_Drummer_" + base;
+      pack.archive().Add(mesh + ".skin", wor_skin);
+      pack.archive().Add(mesh + ".tex", tex->second);
+      pack.archive().Add(rocker + ".ske", built.guitar);
+      pack.archive().Add(drum + ".ske", built.drummer);
+      const std::string variant = look.look ? texts.outfit + " " + std::to_string(look.look) : texts.zombie;
+      pack.Define({{"id", "GHM_" + base},
+                   {"name", std::string(look.name) + " (GH Metallica, " + variant + ")"},
+                   {"mesh", mesh},
+                   {"body_skeleton", rocker},
+                   {"body_skeleton2", drum},
+                   {"skeleton_id", "ghm_rocker_" + LowerAscii(base)},
+                   {"stick_left", Fixed6(built.left)},
+                   {"stick_right", Fixed6(built.right)},
+                   {"like", like},
+                   {"game", "ghm"},
+                   {"group", LowerAscii(look.who)},
+                   {"group_name", look.name},
+                   {"variant", variant}});
+      ++result.characters;
+    } catch (const std::runtime_error& e) {
+      result.skipped.push_back(std::string(look.mesh) + ": " + e.what());
+    }
+  }
+  if (progress) progress(done, total);
+  result.bytes = pack.Finish();
+  if (result.characters == 0) throw Failure("no GH Metallica character could be converted");
   return result;
 }
 
@@ -423,6 +585,7 @@ std::unique_ptr<SourceFiles> DiscSource(const std::filesystem::path& image) { re
 const std::vector<SourceGameInfo>& SourceGames() {
   static const std::vector<SourceGameInfo> games = {
       {SourceGame::kGh3, "gh3", "Guitar Hero III: Legends of Rock", 0x415607F7},
+      {SourceGame::kGhm, "ghm", "Guitar Hero: Metallica", 0x41560830},
   };
   return games;
 }
@@ -431,6 +594,8 @@ bool HasGame(const SourceFiles& files, SourceGame game) {
   switch (game) {
     case SourceGame::kGh3:
       return files.Exists(kZones) && files.Exists(std::string(kPakDir) + "Axel_1.pak.xen");
+    case SourceGame::kGhm:
+      return files.Exists(kGhmParts) && files.Exists(kGhmSkeletons);
   }
   return false;
 }
@@ -457,6 +622,9 @@ ImportResult ImportCharacters(SourceGame game, const SourceFiles& files, const s
     switch (game) {
       case SourceGame::kGh3:
         result = ImportGh3(files, wor_archives, work, texts, progress, cancel);
+        break;
+      case SourceGame::kGhm:
+        result = ImportGhm(files, wor_archives, work, texts, progress, cancel);
         break;
     }
     const std::string toml =

@@ -640,6 +640,7 @@ class App {
   SourceGame character_dialog_game_ = SourceGame::kGh3;
   std::string characters_notice_;  // under a source's name: what the last import or removal did
   bool characters_notice_error_ = false;
+  SourceGame characters_notice_game_ = SourceGame::kGh3;  // the source game it is about
   std::map<std::string, bool> character_group_open_;  // a character's looks shown, by "<game>/<group>"
   int characters_focus_kind_ = 0;  // the footer's hints: 0 a button, 1 a character, 2 a look
   std::string character_pack_to_enable_;  // a pack just imported: switched on once the Mods folder is read again

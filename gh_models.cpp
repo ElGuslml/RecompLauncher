@@ -383,6 +383,181 @@ Bytes ConvertScene(Span g, Span extra_nodes) {
   return out;
 }
 
+// --- the GH5 layout written (gh3_to_wor.to_gh5, ghm_to_wor.to_gh5) --------------------------------------------------
+
+// A mesh as the GH5 layout holds it: its streams and its record's values.
+struct Gh5Mesh {
+  size_t record = 0;  // the source record: its first 16 bytes are the sphere
+  Bytes a;            // stream A: the colour (when there is one) and the first UV set
+  bool colour = false;
+  Bytes b;            // the triangle list
+  uint32_t icount = 0, vcount = 0;
+  uint32_t counts[4] = {};
+  Bytes groups;       // stream C after its header
+  float lo[3] = {}, hi[3] = {};
+  uint32_t material = 0;
+  uint32_t bones = 0;  // the record's +0x6C: 0x001E0000 | the highest bone << 8
+};
+
+// The skin in the GH5 layout: the materials, then the scene (the source scene's header at s0 with a node of our own,
+// its sub-header, the records, the three arrays) and the meshes' streams, data offsets from the scene + 0x20.
+Bytes BuildGh5Skin(Span g, size_t s0, const Bytes& matblock, uint32_t nmats, uint32_t node_key,
+                   const std::vector<Gh5Mesh>& meshes) {
+  Bytes out(0x80, 0);
+  for (size_t i = 4; i < 0x20; i += 4) PutBE32(out, i, 0xFAAABACA);
+  out.resize(0x90, 0);
+  PutBE32(out, 0x80, 0x04100000 | nmats);
+  PutBE32(out, 0x84, uint32_t(0x10 + matblock.size()));
+  PutBE32(out, 0x88, 0x10);
+  PutBE32(out, 0x8C, 0xFFFFFFFF);
+  AppendBytes(out, matblock);
+  const size_t s0n = Align(out.size(), 0x80);
+  out.resize(s0n, 0);
+  const size_t n = meshes.size();
+  // The scene header, the node, the sub-header, a 0x20 block, the records, the three arrays.
+  if (s0 + 0x90 > g.size()) Fail("a scene header past the file's end");
+  Bytes scene(g.begin() + s0, g.begin() + s0 + 0x90);
+  PutBE32(scene, 0x64, 0);
+  Bytes node(0x60, 0);
+  PutBE32(node, 4, node_key);
+  PutBE32(node, 0x10, 0xFFFFFFFF);
+  PutBE32(node, 0x14, 0xFFFFFFFF);
+  const size_t gnode = s0 + W(g, s0 + 0x70), gsub = s0 + W(g, s0 + 0x74);
+  if (gnode + 0x50 > g.size() || gsub + 0x60 > g.size()) Fail("a scene node past the file's end");
+  std::memcpy(node.data() + 0x40, g.data() + gnode + 0x40, 0x10);
+  Bytes sub(g.begin() + gsub, g.begin() + gsub + 0x60);
+  PutBE32(sub, 0x4C, uint32_t(n));
+  PutBE32(sub, 0x5C, 0xDEADDEAD);
+  AppendBytes(scene, node);
+  AppendBytes(scene, sub);
+  scene.resize(scene.size() + 0x20, 0);
+  PutBE32(scene, 0x6C, 1);
+  PutBE32(scene, 0x70, 0x90);
+  PutBE32(scene, 0x74, 0xF0);
+  PutBE32(scene, 0x78, 0xFFFFFFFF);
+  PutBE32(scene, 0x7C, 0x150);
+  PutBE32(scene, 0x80, 0x170);
+  PutBE32(scene, 0x4C, uint32_t(n));
+  const size_t rec_at = scene.size();
+  scene.resize(scene.size() + 0x90 * n, 0);
+  const size_t a8c = scene.size();
+  scene.resize(scene.size() + 4 * n, 0xEA);
+  const size_t a48 = scene.size();
+  for (size_t i = 0; i < n; ++i) AppendBE32(scene, uint32_t(i));
+  const size_t a50 = scene.size();
+  scene.resize(scene.size() + 4 * n, 0xFF);
+  PutBE32(scene, 0x8C, uint32_t(a8c));
+  PutBE32(scene, 0x48, uint32_t(a48));
+  PutBE32(scene, 0x50, uint32_t(a50));
+  const auto pad_to = [&](size_t x, uint8_t fill) {
+    if (x > scene.size()) scene.resize(x, fill);
+  };
+  size_t prev = scene.size() - 0x20;
+  for (size_t i = 0; i < n; ++i) {
+    const Gh5Mesh& m = meshes[i];
+    if (m.icount >= 0x10000) Fail("a mesh with too many triangles");
+    Bytes bbox;
+    for (int c = 0; c < 3; ++c) AppendLEF(bbox, m.lo[c]);
+    AppendLEF(bbox, 1.0f);
+    for (int c = 0; c < 3; ++c) AppendLEF(bbox, m.hi[c]);
+    AppendLEF(bbox, 1.0f);
+    const size_t nst = m.colour ? 8 : 4;
+    const size_t aoff = Align(prev, 0x20) + 0x20;
+    pad_to(aoff, i == 0 ? 0xAA : 0xEE);
+    AppendBytes(scene, bbox);
+    AppendBytes(scene, m.a);
+    const size_t boff = aoff + m.a.size() + 0x20;
+    AppendBytes(scene, Bytes(bbox.rbegin(), bbox.rend()));
+    AppendBytes(scene, m.b);
+    const size_t coff = Align(boff + m.b.size() + 0x20, 0x1000);
+    pad_to(coff, 0xEE);
+    for (int k = 0; k < 4; ++k) AppendBE32(scene, 0xCAFEBAB4);
+    for (int k = 0; k < 4; ++k) AppendBE32(scene, m.counts[k]);
+    AppendBytes(scene, m.groups);
+    prev = scene.size() - 0x20;
+    Bytes rec(0x90, 0);
+    std::memcpy(rec.data(), g.data() + m.record, 0x10);
+    PutBE32(rec, 0x10, uint32_t(aoff));
+    PutBE32(rec, 0x14, 0xFFFFFFFF);
+    PutBE32(rec, 0x18, 0xFFFFFFFF);
+    PutBE32(rec, 0x1C, uint32_t(m.a.size()));
+    PutBE32(rec, 0x24, m.colour ? 0x000105FE : 0x000105EE);
+    PutBE32(rec, 0x28, 0x111);
+    PutBE32(rec, 0x2C, uint32_t(0x100 + nst));
+    PutBE32(rec, 0x30, uint32_t(boff));
+    PutBE32(rec, 0x34, 0xFFFFFFFF);
+    PutBE32(rec, 0x38, 0xFFFFFFFF);
+    PutBE32(rec, 0x3C, uint32_t(m.b.size()));
+    PutBE32(rec, 0x44, 0x102);
+    PutBE32(rec, 0x48, 0x20040);
+    PutBE32(rec, 0x50, m.material);
+    PutBE32(rec, 0x58, 0xFF);
+    PutBE32(rec, 0x60, (m.icount << 16) | m.vcount);
+    PutBE32(rec, 0x68, 0xFF000000);
+    PutBE32(rec, 0x6C, m.bones);
+    PutBE32(rec, 0x74, uint32_t(coff));
+    PutBE32(rec, 0x7C, 4);
+    PutBE32(rec, 0x88, 0xFFFFFFFF);
+    std::memcpy(scene.data() + rec_at + 0x90 * i, rec.data(), 0x90);
+  }
+  AppendBytes(out, scene);
+  for (uint32_t v : {0x021400FEu, 0u, 0x14u, 0u, 0u}) AppendBE32(out, v);
+  const uint32_t size = uint32_t(out.size() - 0x80 - 0x14);
+  PutBE32(out, 0, size);
+  PutBE32(out, s0n + 0x3C, size);
+  return out;
+}
+
+// --- GH Metallica's skins (ghm_to_wor.py) ---------------------------------------------------------------------------
+
+// World Tour-era template -> its float4 parameters kept, in WoR's order: the "standard" templates are GH III's without
+// its first (debug) parameter; HairShader as GH III's.
+const std::vector<std::pair<uint32_t, std::vector<int>>>& WtTemplates() {
+  static const std::vector<std::pair<uint32_t, std::vector<int>>> t = {
+      {0x852105C8, {0, 1, 2, 5, 6, 7, 8}},                    // SkinShader (11)
+      {0xACD09A98, {0, 1, 2, 5, 6, 7, 8}},                    // SkinShader_VertexColor (11)
+      {0x4EC03414, {0, 1, 2, 5, 6, 7, 8}},                    // (11, two matrix rows)
+      {0xDB49C07A, {0, 1, 2, 5, 6, 7, 8}},                    // (11, 32 rows; no WoR skin uses it)
+      {0x6F3F03F3, {0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12}},  // HairShader (13)
+      {0x96A8D9B5, {0, 1, 2, 5, 6, 7, 8, 9, 10, 11}},         // (14)
+      {0x9C2D3C81, {0, 1, 2, 5, 6, 7, 8, 9, 10, 11}},         // (14)
+  };
+  return t;
+}
+
+// One World Tour-era material entry (GH5's layout: +0x78 its rows, +0x7C their place, +0x80 / +0x84 the parameters,
+// +0x88 / +0x8C the textures, +0x94 / +0xB4 its size) with WoR's parameters.
+Bytes ConvertWtMaterial(Span e) {
+  const uint32_t tmpl = W(e, 0x70);
+  const std::vector<int>* keep = nullptr;
+  for (const auto& [key, k] : WtTemplates()) {
+    if (key == tmpl) keep = &k;
+  }
+  if (!keep) Fail("material template " + Hex8(tmpl) + " not mapped yet");
+  const uint32_t rows = W(e, 0x78), roff = W(e, 0x7C), nparam = W(e, 0x80), poff = W(e, 0x84), ntex = W(e, 0x88),
+                 toff = W(e, 0x8C);
+  if (*std::max_element(keep->begin(), keep->end()) >= int(nparam)) {
+    Fail("material template " + Hex8(tmpl) + " with " + std::to_string(nparam) + " parameters");
+  }
+  if (rows > 64 || roff + 16 * size_t(rows) > e.size() || toff + 4 * size_t(ntex) > e.size()) {
+    Fail("a material's layout not understood");
+  }
+  Bytes out(e.begin(), e.begin() + 0xD0);
+  AppendBytes(out, e.subspan(roff, 16 * size_t(rows)));
+  for (int i : *keep) AppendBytes(out, e.subspan(poff + 16 * size_t(i), 16));
+  const size_t tex_at = out.size();
+  AppendBytes(out, e.subspan(toff, 4 * size_t(ntex)));
+  out.resize(Align(out.size(), 16), 0);
+  PutBE32(out, 0x7C, 0xD0);
+  PutBE32(out, 0x80, uint32_t(keep->size()));
+  PutBE32(out, 0x84, 0xD0 + 16 * rows);
+  PutBE32(out, 0x8C, uint32_t(tex_at));
+  PutBE32(out, 0x94, uint32_t(out.size()));
+  PutBE32(out, 0xB4, uint32_t(out.size()));
+  return out;
+}
+
+
 }  // namespace
 
 Mat4 Mat4::Identity() {
@@ -541,7 +716,7 @@ std::vector<uint8_t> BuildSkeleton(const Skeleton& gh3, Span reference, const st
 std::vector<uint8_t> Gh3SkinToGh5(Span g, const Skeleton& gh3_skeleton, const std::vector<uint32_t>& wor_bones,
                                   uint32_t node_key, bool white_vertex_colour) {
   const Gh3Skin s = ReadGh3Skin(g);
-  const size_t s0 = s.s0, base = s0 + 0x20;
+  const size_t base = s.s0 + 0x20;
   const std::vector<uint8_t> bmap = BoneMap(gh3_skeleton, wor_bones);
   Bytes matblock;
   uint32_t nmats = 0;
@@ -550,74 +725,25 @@ std::vector<uint8_t> Gh3SkinToGh5(Span g, const Skeleton& gh3_skeleton, const st
     AppendBytes(matblock, ConvertGh3Material(g, m));
     ++nmats;
   }
-  Bytes out(0x80, 0);
-  for (size_t i = 4; i < 0x20; i += 4) PutBE32(out, i, 0xFAAABACA);
-  out.resize(0x90, 0);
-  PutBE32(out, 0x80, 0x04100000 | nmats);
-  PutBE32(out, 0x84, uint32_t(0x10 + matblock.size()));
-  PutBE32(out, 0x88, 0x10);
-  PutBE32(out, 0x8C, 0xFFFFFFFF);
-  AppendBytes(out, matblock);
-  const size_t s0n = Align(out.size(), 0x80);
-  out.resize(s0n, 0);
-  const size_t n = s.recs.size();
-  // The scene header, the node, the sub-header, a 0x20 block, the records, the three arrays.
-  if (s0 + 0x90 > g.size()) Fail("a scene header past the file's end");
-  Bytes scene(g.begin() + s0, g.begin() + s0 + 0x90);
-  PutBE32(scene, 0x64, 0);
-  Bytes node(0x60, 0);
-  PutBE32(node, 4, node_key);
-  PutBE32(node, 0x10, 0xFFFFFFFF);
-  PutBE32(node, 0x14, 0xFFFFFFFF);
-  const size_t gnode = s0 + W(g, s0 + 0x70), gsub = s0 + W(g, s0 + 0x74);
-  if (gnode + 0x50 > g.size() || gsub + 0x60 > g.size()) Fail("a scene node past the file's end");
-  std::memcpy(node.data() + 0x40, g.data() + gnode + 0x40, 0x10);
-  Bytes sub(g.begin() + gsub, g.begin() + gsub + 0x60);
-  PutBE32(sub, 0x4C, uint32_t(n));
-  PutBE32(sub, 0x5C, 0xDEADDEAD);
-  AppendBytes(scene, node);
-  AppendBytes(scene, sub);
-  scene.resize(scene.size() + 0x20, 0);
-  PutBE32(scene, 0x6C, 1);
-  PutBE32(scene, 0x70, 0x90);
-  PutBE32(scene, 0x74, 0xF0);
-  PutBE32(scene, 0x78, 0xFFFFFFFF);
-  PutBE32(scene, 0x7C, 0x150);
-  PutBE32(scene, 0x80, 0x170);
-  PutBE32(scene, 0x4C, uint32_t(n));
-  const size_t rec_at = scene.size();
-  scene.resize(scene.size() + 0x90 * n, 0);
-  const size_t a8c = scene.size();
-  scene.resize(scene.size() + 4 * n, 0xEA);
-  const size_t a48 = scene.size();
-  for (size_t i = 0; i < n; ++i) AppendBE32(scene, uint32_t(i));
-  const size_t a50 = scene.size();
-  scene.resize(scene.size() + 4 * n, 0xFF);
-  PutBE32(scene, 0x8C, uint32_t(a8c));
-  PutBE32(scene, 0x48, uint32_t(a48));
-  PutBE32(scene, 0x50, uint32_t(a50));
-  // The streams; data offsets are relative to the scene + 0x20.
-  const auto pad_to = [&](size_t x, uint8_t fill) {
-    if (x > scene.size()) scene.resize(x, fill);
-  };
-  size_t prev = scene.size() - 0x20;
-  for (size_t i = 0; i < n; ++i) {
-    const Gh3Record& r = s.recs[i];
-    const uint32_t vc = r.vcount;
+  std::vector<Gh5Mesh> meshes;
+  for (const Gh3Record& r : s.recs) {
+    Gh5Mesh m;
+    m.record = r.at;
+    m.vcount = r.vcount;
+    m.material = r.mat;
     // Positions, groups and the bone remap.
     size_t p = base + r.c;
-    uint32_t counts[4];
-    for (int k = 0; k < 4; ++k) counts[k] = W(g, p - 0x10 + 4 * k);
+    for (int k = 0; k < 4; ++k) m.counts[k] = W(g, p - 0x10 + 4 * k);
     std::vector<int> classes;
     for (int k = 1; k <= 3; ++k) {
-      if (counts[k] > 1u << 20) Fail("a skinning class count not understood");
-      classes.insert(classes.end(), counts[k], k);
+      if (m.counts[k] > 1u << 20) Fail("a skinning class count not understood");
+      classes.insert(classes.end(), m.counts[k], k);
     }
     if (classes.size() != r.groups.size()) Fail("the skinning classes do not match the groups");
-    Bytes groups;
-    float lo[3] = {std::numeric_limits<float>::infinity(), std::numeric_limits<float>::infinity(),
-                   std::numeric_limits<float>::infinity()};
-    float hi[3] = {-lo[0], -lo[1], -lo[2]};
+    for (int c = 0; c < 3; ++c) {
+      m.lo[c] = std::numeric_limits<float>::infinity();
+      m.hi[c] = -std::numeric_limits<float>::infinity();
+    }
     uint32_t maxbone = 0;
     for (size_t gi = 0; gi < r.groups.size(); ++gi) {
       const Gh3Group& grp = r.groups[gi];
@@ -629,43 +755,36 @@ std::vector<uint8_t> Gh3SkinToGh5(Span g, const Skeleton& gh3_skeleton, const st
         maxbone = std::max<uint32_t>(maxbone, nb[j]);
       }
       const Span verts = g.subspan(p + 16, 32 * size_t(grp.count));
-      AppendBE32(groups, grp.count);
-      groups.insert(groups.end(), nb, nb + 4);
-      AppendBE32(groups, grp.count);
-      AppendBE32(groups, 0xFACEF000);
-      AppendBytes(groups, verts);
+      AppendBE32(m.groups, grp.count);
+      m.groups.insert(m.groups.end(), nb, nb + 4);
+      AppendBE32(m.groups, grp.count);
+      AppendBE32(m.groups, 0xFACEF000);
+      AppendBytes(m.groups, verts);
       for (uint32_t j = 0; j < grp.count; ++j) {
         for (int c = 0; c < 3; ++c) {
           const float v = BEF(verts, 32 * j + 4 * c);
-          lo[c] = std::min(lo[c], v);
-          hi[c] = std::max(hi[c], v);
+          m.lo[c] = std::min(m.lo[c], v);
+          m.hi[c] = std::max(m.hi[c], v);
         }
       }
       p += 16 + 32 * size_t(grp.count);
     }
-    Bytes bbox;
-    for (int c = 0; c < 3; ++c) AppendLEF(bbox, lo[c]);
-    AppendLEF(bbox, 1.0f);
-    for (int c = 0; c < 3; ++c) AppendLEF(bbox, hi[c]);
-    AppendLEF(bbox, 1.0f);
+    m.bones = 0x001E0000 | (maxbone << 8);
     // Stream A: the colour (if any) and the first UV set.
     const uint32_t st = r.astride;
-    const bool colour = (r.fmt & 0x10) != 0;
-    const size_t nst = colour ? 8 : 4;
+    m.colour = (r.fmt & 0x10) != 0;
+    const size_t nst = m.colour ? 8 : 4;
     if (st < nst) Fail("stream A narrower than its colour and UV");
-    Bytes a;
-    for (uint32_t j = 0; j < vc; ++j) {
+    for (uint32_t j = 0; j < r.vcount; ++j) {
       const size_t at = base + r.a + st * size_t(j);
-      if (colour && white_vertex_colour) {
-        a.insert(a.end(), {0xFF, 0xFF, 0xFF, 0xFF});
-        AppendBytes(a, g.subspan(at + 4, 4));
+      if (m.colour && white_vertex_colour) {
+        m.a.insert(m.a.end(), {0xFF, 0xFF, 0xFF, 0xFF});
+        AppendBytes(m.a, g.subspan(at + 4, 4));
       } else {
-        AppendBytes(a, g.subspan(at, nst));
+        AppendBytes(m.a, g.subspan(at, nst));
       }
     }
-    const uint32_t fmt = colour ? 0x000105FE : 0x000105EE;
     // Indices: strips to lists.
-    Bytes b;
     std::vector<uint16_t> strip;
     uint32_t tris = 0;
     for (uint32_t k = 0; k <= r.icount; ++k) {
@@ -679,61 +798,103 @@ std::vector<uint8_t> Gh3SkinToGh5(Span g, const Skeleton& gh3_skeleton, const st
         if (t0 == t1 || t1 == t2 || t0 == t2) continue;
         const uint16_t tri[3] = {t % 2 ? t1 : t0, t % 2 ? t0 : t1, t2};
         for (uint16_t v : tri) {
-          b.push_back(uint8_t(v >> 8));
-          b.push_back(uint8_t(v));
+          m.b.push_back(uint8_t(v >> 8));
+          m.b.push_back(uint8_t(v));
         }
         ++tris;
       }
       strip.clear();
     }
-    const uint32_t icount = 3 * tris;
-    if (icount >= 0x10000) Fail("a mesh with too many triangles");
-    // Layout.
-    const size_t aoff = Align(prev, 0x20) + 0x20;
-    pad_to(aoff, i == 0 ? 0xAA : 0xEE);
-    AppendBytes(scene, bbox);
-    AppendBytes(scene, a);
-    const size_t boff = aoff + a.size() + 0x20;
-    AppendBytes(scene, Bytes(bbox.rbegin(), bbox.rend()));
-    AppendBytes(scene, b);
-    const size_t coff = Align(boff + b.size() + 0x20, 0x1000);
-    pad_to(coff, 0xEE);
-    for (int k = 0; k < 4; ++k) AppendBE32(scene, 0xCAFEBAB4);
-    for (int k = 0; k < 4; ++k) AppendBE32(scene, counts[k]);
-    AppendBytes(scene, groups);
-    prev = scene.size() - 0x20;
-    // The record (the GH5 layout).
-    Bytes rec(0x90, 0);
-    std::memcpy(rec.data(), g.data() + r.at, 0x10);
-    PutBE32(rec, 0x10, uint32_t(aoff));
-    PutBE32(rec, 0x14, 0xFFFFFFFF);
-    PutBE32(rec, 0x18, 0xFFFFFFFF);
-    PutBE32(rec, 0x1C, uint32_t(a.size()));
-    PutBE32(rec, 0x24, fmt);
-    PutBE32(rec, 0x28, 0x111);
-    PutBE32(rec, 0x2C, uint32_t(0x100 + nst));
-    PutBE32(rec, 0x30, uint32_t(boff));
-    PutBE32(rec, 0x34, 0xFFFFFFFF);
-    PutBE32(rec, 0x38, 0xFFFFFFFF);
-    PutBE32(rec, 0x3C, uint32_t(b.size()));
-    PutBE32(rec, 0x44, 0x102);
-    PutBE32(rec, 0x48, 0x20040);
-    PutBE32(rec, 0x50, r.mat);
-    PutBE32(rec, 0x58, 0xFF);
-    PutBE32(rec, 0x60, (icount << 16) | vc);
-    PutBE32(rec, 0x68, 0xFF000000);
-    PutBE32(rec, 0x6C, 0x001E0000 | (maxbone << 8));
-    PutBE32(rec, 0x74, uint32_t(coff));
-    PutBE32(rec, 0x7C, 4);
-    PutBE32(rec, 0x88, 0xFFFFFFFF);
-    std::memcpy(scene.data() + rec_at + 0x90 * i, rec.data(), 0x90);
+    m.icount = 3 * tris;
+    meshes.push_back(std::move(m));
   }
-  AppendBytes(out, scene);
-  for (uint32_t v : {0x021400FEu, 0u, 0x14u, 0u, 0u}) AppendBE32(out, v);
-  const uint32_t size = uint32_t(out.size() - 0x80 - 0x14);
-  PutBE32(out, 0, size);
-  PutBE32(out, s0n + 0x3C, size);
-  return out;
+  return BuildGh5Skin(g, s.s0, matblock, nmats, node_key, meshes);
+}
+
+std::vector<uint8_t> WtSkinToGh5(Span g, uint32_t node_key) {
+  // The materials from 0x30 (the block's header at 0x20), each to WoR's parameters (an empty slot as it is).
+  const uint32_t nmat = BE16(g, 0x22);
+  Bytes matblock;
+  size_t a = 0x30;
+  for (uint32_t i = 0; i < nmat; ++i) {
+    const uint32_t size = W(g, a + 0x94);
+    if (size == 0 || a + size > g.size()) Fail("a material's size not understood");
+    const Span e = g.subspan(a, size);
+    if (W(e, 0x70)) {
+      AppendBytes(matblock, ConvertWtMaterial(e));
+    } else {
+      AppendBytes(matblock, e);
+    }
+    a += size;
+  }
+  // The scene: found by its record word 0x000E0090 after the materials.
+  static const uint8_t kWord[4] = {0x00, 0x0E, 0x00, 0x90};
+  size_t at = std::string::npos;
+  for (size_t p = a; p + 4 <= std::min(g.size(), a + 0x100); ++p) {
+    if (std::memcmp(g.data() + p, kWord, 4) == 0) {
+      at = p;
+      break;
+    }
+  }
+  if (at == std::string::npos || at < 0x30) Fail("no scene header after the materials");
+  const size_t s0 = at - 0x30, base = s0 + 0x20;
+  const uint32_t n = W(g, s0 + 0x4C);
+  const size_t rec0 = s0 + W(g, s0 + 0x80);
+  static const uint8_t kCafe[16] = {0xCA, 0xFE, 0xBA, 0xB4, 0xCA, 0xFE, 0xBA, 0xB4,
+                                    0xCA, 0xFE, 0xBA, 0xB4, 0xCA, 0xFE, 0xBA, 0xB4};
+  std::vector<Gh5Mesh> meshes;
+  for (uint32_t i = 0; i < n; ++i) {
+    // The World Tour-era record: GH5's with one word less at +0x28 and three more at +0x6C.
+    const size_t r = rec0 + 0x90 * size_t(i);
+    Gh5Mesh m;
+    m.record = r;
+    const uint32_t A = W(g, r + 0x10), asize = W(g, r + 0x1C), fmt = W(g, r + 0x24), B = W(g, r + 0x2C),
+                   bsize = W(g, r + 0x38), C = W(g, r + 0x7C), counts = W(g, r + 0x5C);
+    m.icount = counts >> 16;
+    m.vcount = counts & 0xFFFF;
+    m.material = W(g, r + 0x4C);
+    m.bones = W(g, r + 0x68);
+    if (m.vcount == 0 || asize % m.vcount != 0) Fail("stream A is not a whole number of vertices");
+    const uint32_t st = asize / m.vcount;
+    m.colour = (fmt & 0x10) != 0;
+    if (st < 12 + (m.colour ? 4u : 0u) || base + A + asize > g.size()) Fail("stream A not understood");
+    // Stream A: the colour (first, when there is one) and the first of the three UV sets (its last 12 bytes).
+    for (uint32_t j = 0; j < m.vcount; ++j) {
+      const size_t v = base + A + st * size_t(j);
+      if (m.colour) AppendBytes(m.a, g.subspan(v, 4));
+      AppendBytes(m.a, g.subspan(v + st - 12, 4));
+    }
+    if (base + B + bsize > g.size() || bsize != 2 * m.icount) Fail("the index list not understood");
+    AppendBytes(m.b, g.subspan(base + B, bsize));
+    // Stream C: its header and its groups as they are, up to the vertices' end.
+    const size_t p = base + C;
+    if (p < 0x20 || p > g.size() || std::memcmp(g.data() + p - 0x20, kCafe, 16) != 0) {
+      Fail("stream C without its header");
+    }
+    for (int k = 0; k < 4; ++k) m.counts[k] = W(g, p - 0x10 + 4 * k);
+    for (int c = 0; c < 3; ++c) {
+      m.lo[c] = std::numeric_limits<float>::infinity();
+      m.hi[c] = -std::numeric_limits<float>::infinity();
+    }
+    size_t q = p;
+    uint32_t total = 0;
+    while (total < m.vcount) {
+      const uint32_t cnt = W(g, q);
+      if (W(g, q + 12) != 0xFACEF000 || q + 16 + 32 * size_t(cnt) > g.size()) Fail("a skinning group's header");
+      for (uint32_t j = 0; j < cnt; ++j) {
+        for (int c = 0; c < 3; ++c) {
+          const float v = BEF(g, q + 16 + 32 * size_t(j) + 4 * c);
+          m.lo[c] = std::min(m.lo[c], v);
+          m.hi[c] = std::max(m.hi[c], v);
+        }
+      }
+      total += cnt;
+      q += 16 + 32 * size_t(cnt);
+    }
+    AppendBytes(m.groups, g.subspan(p, q - p));
+    meshes.push_back(std::move(m));
+  }
+  return BuildGh5Skin(g, s0, matblock, nmat, node_key, meshes);
 }
 
 std::vector<uint8_t> Gh5SkinToWor(Span g, Span extra_nodes) {

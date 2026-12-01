@@ -33,13 +33,18 @@ inline size_t Align(size_t x, size_t n) { return (x + n - 1) & ~(n - 1); }
 std::vector<uint8_t> Inflate(std::span<const uint8_t> data);
 // Raw deflate (stb_image_write's compressor), for our archive's chunks.
 std::vector<uint8_t> Deflate(std::span<const uint8_t> data);
+// A World Tour-era file's own wrapping undone: "GZ" (its size at 4, raw deflate from 0x10: GH Metallica's skins and
+// textures) or "LZSS" (its size at 4, Okumura's LZSS from 8, a 4 KB window: its skeletons); else the bytes as they
+// are.
+std::vector<uint8_t> Unwrap(std::span<const uint8_t> data);
 
 // An inflated pak's 32-byte entries, up to ".last": their kind (the extension's key), their file's place (from the
-// entry's own place) and size, their short name's key.
+// entry's own place) and size, their full path's key (models\talent\name.skin) and their short name's key.
 struct PakEntry {
   uint32_t kind = 0;
   size_t at = 0;
   size_t size = 0;
+  uint32_t full = 0;
   uint32_t name = 0;
 };
 std::vector<PakEntry> PakEntries(std::span<const uint8_t> pak);

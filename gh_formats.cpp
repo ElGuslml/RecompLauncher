@@ -122,6 +122,47 @@ std::vector<uint8_t> Deflate(std::span<const uint8_t> data) {
   return out;
 }
 
+std::vector<uint8_t> Unwrap(std::span<const uint8_t> data) {
+  if (data.size() >= 0x10 && data[0] == 'G' && data[1] == 'Z') {
+    return InflateRaw(data.subspan(0x10));
+  }
+  if (data.size() >= 8 && std::memcmp(data.data(), "LZSS", 4) == 0) {
+    const size_t size = BE32(data, 4);
+    std::vector<uint8_t> out;
+    out.reserve(size);
+    uint8_t window[4096] = {};
+    size_t r = 4096 - 18, i = 8;
+    uint32_t flags = 0;
+    while (out.size() < size && i < data.size()) {
+      flags >>= 1;
+      if (!(flags & 0x100)) {
+        flags = data[i++] | 0xFF00;
+        if (i >= data.size()) break;
+      }
+      if (flags & 1) {
+        const uint8_t c = data[i++];
+        out.push_back(c);
+        window[r] = c;
+        r = (r + 1) & 4095;
+      } else {
+        if (i + 1 >= data.size()) break;
+        const uint8_t lo = data[i], hi = data[i + 1];
+        i += 2;
+        const size_t pos = lo | ((hi & 0xF0) << 4);
+        for (int k = 0; k < (hi & 0x0F) + 3; ++k) {
+          const uint8_t c = window[(pos + k) & 4095];
+          out.push_back(c);
+          window[r] = c;
+          r = (r + 1) & 4095;
+        }
+      }
+    }
+    out.resize(std::min(out.size(), size));
+    return out;
+  }
+  return std::vector<uint8_t>(data.begin(), data.end());
+}
+
 std::vector<PakEntry> PakEntries(std::span<const uint8_t> pak) {
   std::vector<PakEntry> out;
   const uint32_t last = Key(".last");
@@ -131,6 +172,7 @@ std::vector<PakEntry> PakEntries(std::span<const uint8_t> pak) {
     e.kind = kind;
     e.at = i + BE32(pak, i + 4);
     e.size = BE32(pak, i + 8);
+    e.full = BE32(pak, i + 16);
     e.name = BE32(pak, i + 20);
     if (kind == last || kind == 0) break;
     if (e.at + e.size <= pak.size()) out.push_back(e);

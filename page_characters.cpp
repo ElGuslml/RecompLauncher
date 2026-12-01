@@ -163,6 +163,7 @@ void App::StartCharacterImport(SourceGame game, const std::filesystem::path& sou
   ImportTexts texts;
   texts.outfit = t_.characters_outfit;
   texts.style = t_.characters_style;
+  texts.zombie = t_.characters_zombie;
   const std::filesystem::path wor = GameDataRoot(exe_dir_) / "data" / "pak" / "archive";
   const std::filesystem::path pack = ModsFolder(exe_dir_) / PackFolderName(info.game);
   CharacterImportJob* raw = job.get();
@@ -190,13 +191,14 @@ void App::RemoveImportedCharacters(SourceGame game) {
   const std::string folder = PackFolderName(info.game);
   const std::string name = info.name;
   AskConfirm(Formatted(t_.characters_remove_title, name), t_.characters_remove_text, t_.mod_packs_remove,
-             [this, folder, name] {
+             [this, folder, name, game] {
                if (!mod_packs_) return;
                for (size_t i = 0; i < mod_packs_->packs.size(); ++i) {
                  if (mod_packs_->packs[i].folder != folder) continue;
                  RemoveModPackAt(i);
                  characters_notice_ = Formatted(t_.characters_removed, name);
                  characters_notice_error_ = false;
+                 characters_notice_game_ = game;
                  ReadCharacterSources();
                  return;
                }
@@ -253,6 +255,7 @@ void App::PollCharacters() {
         std::chrono::duration<double>(std::chrono::steady_clock::now() - character_import_->start).count();
     for (const std::string& skipped : r.skipped) Log("characters: %s left out: %s", info.name, skipped.c_str());
     characters_notice_error_ = !r.ok;
+    characters_notice_game_ = character_import_->game;
     if (r.ok) {
       char time[32];
       std::snprintf(time, sizeof(time), "%.0f", seconds);
@@ -411,7 +414,7 @@ void App::CharactersCategory(const ImRect& rect) {
                     int(character_import_->total));
       sub = text;
       sub_color = col::kTextMuted;
-    } else if (!characters_notice_.empty()) {
+    } else if (!characters_notice_.empty() && characters_notice_game_ == info.game) {
       sub = characters_notice_;
       sub_color = characters_notice_error_ ? col::kError : col::kSuccess;
     } else if (!source) {
@@ -467,6 +470,12 @@ void App::CharactersCategory(const ImRect& rect) {
       ImVec2 origin = ImGui::GetCursorScreenPos();
       float row_y = origin.y;
       for (auto& [source, groups] : lists) {
+        if (lists.size() > 1) {
+          constexpr Type kGameTitle{Font::kDisplayMedium, 18};
+          row_y += Px(source == lists.front().first ? 4.0f : 18.0f);
+          DrawLabel(kGameTitle, ImVec2(origin.x + Px(16.0f), row_y), col::kTextMuted, InfoOf(source->game).name);
+          row_y += LineHeight(kGameTitle) + Px(6.0f);
+        }
         for (size_t gi = 0; gi < groups.size(); ++gi) {
           const CharacterGroup& group = groups[gi];
           ImGui::PushID(group.key.c_str());

@@ -35,7 +35,7 @@ std::unique_ptr<SourceFiles> FolderSource(const std::filesystem::path& root);
 std::unique_ptr<SourceFiles> DiscSource(const std::filesystem::path& image);
 
 // The source games, in the order the game's menu shows them (GHWoRRecomp's src/imported_characters.cpp kGames).
-enum class SourceGame { kGh3 };
+enum class SourceGame { kGh3, kGhm };
 struct SourceGameInfo {
   SourceGame game;
   const char* id;     // the game's key in the files: cas_imported_<id>, Mods\imported-<id>
@@ -57,10 +57,12 @@ struct ImportedLook {
 };
 std::vector<ImportedLook> ReadImportedLooks(const std::filesystem::path& definitions);
 
-// The words of the variants' names, in the launcher's language ("Outfit", "Style"; GH III's own terms, 2026-11-30).
+// The words of the variants' names, in the launcher's language ("Outfit", "Style": GH III's own terms, 2026-11-30;
+// "Zombie").
 struct ImportTexts {
   std::string outfit = "Outfit";
   std::string style = "Style";
+  std::string zombie = "Zombie";  // GH Metallica's zombie looks
 };
 
 struct ImportResult {

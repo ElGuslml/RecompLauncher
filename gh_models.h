@@ -49,8 +49,12 @@ std::vector<uint8_t> BuildSkeleton(const Skeleton& character, std::span<const ui
 std::vector<uint8_t> Gh3SkinToGh5(std::span<const uint8_t> skin, const Skeleton& gh3_skeleton,
                                   const std::vector<uint32_t>& wor_bones, uint32_t node_key,
                                   bool white_vertex_colour = true);
-// A .skin in the GH5 layout (GH5's, Band Hero's or Gh3SkinToGh5's) in WoR's; `extra_nodes` WoR node records (0x60
-// each) after the skin's own (a cloth's control nodes).
+// A World Tour-era character .skin (GH Metallica's, unwrapped: its materials at 0x20) in the GH5 layout: its materials
+// with WoR's parameters, its records in GH5's layout, stream A to the colour and the first UV set; the skinning groups
+// (the band skeleton's 128 bones, in WoR's order) and the triangle lists as they are; `node_key` the node's name.
+std::vector<uint8_t> WtSkinToGh5(std::span<const uint8_t> skin, uint32_t node_key);
+// A .skin in the GH5 layout (GH5's, Band Hero's, Gh3SkinToGh5's or WtSkinToGh5's) in WoR's; `extra_nodes` WoR node
+// records (0x60 each) after the skin's own (a cloth's control nodes).
 std::vector<uint8_t> Gh5SkinToWor(std::span<const uint8_t> skin, std::span<const uint8_t> extra_nodes = {});
 
 }  // namespace gh

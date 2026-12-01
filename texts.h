@@ -945,6 +945,7 @@ struct Texts {
   const char* characters_group_on;      // %d on, %d in all
   const char* characters_outfit;        // a look's name: "Outfit 1 · Style 2"
   const char* characters_style;
+  const char* characters_zombie;        // GH Metallica's zombie looks
   const char* characters_hint_open;
   const char* characters_hint_all;
   const char* characters_off_in_packs;
