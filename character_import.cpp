@@ -432,18 +432,18 @@ ImportResult ImportGh3(const SourceFiles& files, const std::filesystem::path& wo
   return result;
 }
 
-// --- GH Metallica's cast (local_docs/evidence/91_ghm_characters/build_ghm_cast.py) -----------------------------------
+// --- World Tour-era casts: GH Metallica's, GH Van Halen's (local_docs/evidence/91_ghm_characters/build_ghm_cast.py) --
 
 // CAS_Full_Body's looks (scripts\create_a_rocker\car_rocker_full_body.qb): the mesh (models\talent\), its skeleton
 // (skeletons\, the first entry of each mesh), the character, its name, the look (an outfit, or 0 for the zombie).
-struct GhmLook {
+struct WtLook {
   const char* mesh;
   const char* skeleton;
   const char* who;
   const char* name;
   int look;
 };
-constexpr GhmLook kGhmLooks[] = {
+constexpr WtLook kGhmLooks[] = {
     {"jameshetfield", "gh_rocker_male_james", "James", "James Hetfield", 1},
     {"jameshetfield_alt", "gh_rocker_male_james_alt", "James", "James Hetfield", 2},
     {"jameshetfield_zomb", "gh_rocker_male_james", "James", "James Hetfield", 0},
@@ -461,8 +461,31 @@ constexpr GhmLook kGhmLooks[] = {
     {"zachharmon", "gh_rocker_male_zachharmon", "Zach", "Zach Harmon", 1},
     {"zachharmon_alt", "gh_rocker_male_zachharmon", "Zach", "Zach Harmon", 2},
 };
-constexpr const char* kGhmParts = "DATA/PAK/CAS/cas_full_parts.pak.xen";
-constexpr const char* kGhmSkeletons = "DATA/COMPRESSED/PAK/global_rag_skel.pak.xen";
+// GH Van Halen's: the four with their alternate looks. Left out: the drill looks (their drill's materials,
+// D_N_S_4ChkBox / D_3ChkBox_Pass0 / Wibble_D_N_S, have no WoR, GH5 or Band Hero skin to take a template from) and
+// Alex's robot (his own mesh and another skeleton).
+constexpr WtLook kGhvhLooks[] = {
+    {"eddie_van_halen", "gh_rocker_male_eddievh", "Eddie", "Eddie Van Halen", 1},
+    {"eddie_van_halen_alt", "gh_rocker_male_eddiealt", "Eddie", "Eddie Van Halen", 2},
+    {"alex_van_halen", "gh_rocker_male_alexvh", "Alex", "Alex Van Halen", 1},
+    {"alex_van_halen_alt", "gh_rocker_male_alexalt", "Alex", "Alex Van Halen", 2},
+    {"wolf_van_halen", "gh_rocker_male_wolfvh", "Wolf", "Wolf Van Halen", 1},
+    {"wolf_van_halen_alt", "gh_rocker_male_wolfalt", "Wolf", "Wolf Van Halen", 2},
+    {"david_lee_roth", "gh_rocker_male_dlr", "DLR", "David Lee Roth", 1},
+    {"david_lee_roth_alt", "gh_rocker_male_dlralt", "DLR", "David Lee Roth", 2},
+};
+// A World Tour-era game: its id (SourceGames'), its short name in the characters' names, the prefix of its files and
+// ids, its looks. Both keep their characters in the same two archives.
+struct WtGame {
+  const char* id;
+  const char* title;
+  const char* prefix;
+  std::span<const WtLook> looks;
+};
+constexpr WtGame kGhm{"ghm", "GH Metallica", "GHM", kGhmLooks};
+constexpr WtGame kGhvh{"ghvh", "GH Van Halen", "GHVH", kGhvhLooks};
+constexpr const char* kWtParts = "DATA/PAK/CAS/cas_full_parts.pak.xen";
+constexpr const char* kWtSkeletons = "DATA/COMPRESSED/PAK/global_rag_skel.pak.xen";
 
 // A pak's files by their full path's key (the World Tour-era ones unwrapped).
 std::unordered_map<uint32_t, std::vector<uint8_t>> PakFiles(const SourceFiles& files, const char* path) {
@@ -476,18 +499,20 @@ std::unordered_map<uint32_t, std::vector<uint8_t>> PakFiles(const SourceFiles& f
   return out;
 }
 
-ImportResult ImportGhm(const SourceFiles& files, const std::filesystem::path& wor_archives,
-                       const std::filesystem::path& out_dir, const ImportTexts& texts,
-                       const std::function<void(int, int)>& progress, const std::atomic<bool>* cancel) {
+ImportResult ImportWt(const WtGame& game, const SourceFiles& files, const std::filesystem::path& wor_archives,
+                      const std::filesystem::path& out_dir, const ImportTexts& texts,
+                      const std::function<void(int, int)>& progress, const std::atomic<bool>* cancel) {
   ImportResult result;
-  const auto parts = PakFiles(files, kGhmParts);
-  const auto skeletons = PakFiles(files, kGhmSkeletons);
+  const auto parts = PakFiles(files, kWtParts);
+  const auto skeletons = PakFiles(files, kWtSkeletons);
   const WorRefs refs(wor_archives);
-  PackWriter pack(out_dir, "ghm");
-  pack.defs = "# GH Metallica's characters, imported by the launcher from " + files.Describe() + "\n\n";
-  const int total = int(std::size(kGhmLooks));
+  PackWriter pack(out_dir, game.id);
+  pack.defs = std::string("# ") + game.title + "'s characters, imported by the launcher from " + files.Describe() +
+              "\n\n";
+  const int total = int(game.looks.size());
   int done = 0;
-  for (const GhmLook& look : kGhmLooks) {
+  const std::string prefix = game.prefix;
+  for (const WtLook& look : game.looks) {
     if (cancel && cancel->load()) throw Failure("cancelled");
     if (progress) progress(done, total);
     ++done;
@@ -504,23 +529,24 @@ ImportResult ImportGhm(const SourceFiles& files, const std::filesystem::path& wo
       const std::string like = refs.ClosestLike(skel, false);
       const std::vector<uint8_t> wor_skin = gh::Gh5SkinToWor(gh::WtSkinToGh5(skin->second, gh::Key(base)));
       const Skeletons built = BuildSkeletons(refs, like, skel);
-      const std::string mesh = std::string("models\\GHM\\") + look.who + "\\" + base;
-      const std::string rocker = "skeletons\\GHM_Rocker_" + base, drum = "skeletons\\GHM_Drummer_" + base;
+      const std::string mesh = "models\\" + prefix + "\\" + look.who + "\\" + base;
+      const std::string rocker = "skeletons\\" + prefix + "_Rocker_" + base,
+                        drum = "skeletons\\" + prefix + "_Drummer_" + base;
       pack.archive().Add(mesh + ".skin", wor_skin);
       pack.archive().Add(mesh + ".tex", tex->second);
       pack.archive().Add(rocker + ".ske", built.guitar);
       pack.archive().Add(drum + ".ske", built.drummer);
       const std::string variant = look.look ? texts.outfit + " " + std::to_string(look.look) : texts.zombie;
-      pack.Define({{"id", "GHM_" + base},
-                   {"name", std::string(look.name) + " (GH Metallica, " + variant + ")"},
+      pack.Define({{"id", prefix + "_" + base},
+                   {"name", std::string(look.name) + " (" + game.title + ", " + variant + ")"},
                    {"mesh", mesh},
                    {"body_skeleton", rocker},
                    {"body_skeleton2", drum},
-                   {"skeleton_id", "ghm_rocker_" + LowerAscii(base)},
+                   {"skeleton_id", LowerAscii(prefix) + "_rocker_" + LowerAscii(base)},
                    {"stick_left", Fixed6(built.left)},
                    {"stick_right", Fixed6(built.right)},
                    {"like", like},
-                   {"game", "ghm"},
+                   {"game", game.id},
                    {"group", LowerAscii(look.who)},
                    {"group_name", look.name},
                    {"variant", variant}});
@@ -531,7 +557,7 @@ ImportResult ImportGhm(const SourceFiles& files, const std::filesystem::path& wo
   }
   if (progress) progress(done, total);
   result.bytes = pack.Finish();
-  if (result.characters == 0) throw Failure("no GH Metallica character could be converted");
+  if (result.characters == 0) throw Failure(std::string("no ") + game.title + " character could be converted");
   return result;
 }
 
@@ -586,6 +612,7 @@ const std::vector<SourceGameInfo>& SourceGames() {
   static const std::vector<SourceGameInfo> games = {
       {SourceGame::kGh3, "gh3", "Guitar Hero III: Legends of Rock", 0x415607F7},
       {SourceGame::kGhm, "ghm", "Guitar Hero: Metallica", 0x41560830},
+      {SourceGame::kGhvh, "ghvh", "Guitar Hero: Van Halen", 0x4156083D},
   };
   return games;
 }
@@ -595,7 +622,8 @@ bool HasGame(const SourceFiles& files, SourceGame game) {
     case SourceGame::kGh3:
       return files.Exists(kZones) && files.Exists(std::string(kPakDir) + "Axel_1.pak.xen");
     case SourceGame::kGhm:
-      return files.Exists(kGhmParts) && files.Exists(kGhmSkeletons);
+    case SourceGame::kGhvh:
+      return files.Exists(kWtParts) && files.Exists(kWtSkeletons);
   }
   return false;
 }
@@ -624,7 +652,10 @@ ImportResult ImportCharacters(SourceGame game, const SourceFiles& files, const s
         result = ImportGh3(files, wor_archives, work, texts, progress, cancel);
         break;
       case SourceGame::kGhm:
-        result = ImportGhm(files, wor_archives, work, texts, progress, cancel);
+        result = ImportWt(kGhm, files, wor_archives, work, texts, progress, cancel);
+        break;
+      case SourceGame::kGhvh:
+        result = ImportWt(kGhvh, files, wor_archives, work, texts, progress, cancel);
         break;
     }
     const std::string toml =

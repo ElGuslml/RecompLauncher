@@ -508,7 +508,7 @@ Bytes BuildGh5Skin(Span g, size_t s0, const Bytes& matblock, uint32_t nmats, uin
   return out;
 }
 
-// --- GH Metallica's skins (ghm_to_wor.py) ---------------------------------------------------------------------------
+// --- World Tour-era skins: GH Metallica's, GH Van Halen's (ghm_to_wor.py) --------------------------------------------
 
 // World Tour-era template -> its float4 parameters kept, in WoR's order: the "standard" templates are GH III's without
 // its first (debug) parameter; HairShader as GH III's.
@@ -521,6 +521,9 @@ const std::vector<std::pair<uint32_t, std::vector<int>>>& WtTemplates() {
       {0x6F3F03F3, {0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12}},  // HairShader (13)
       {0x96A8D9B5, {0, 1, 2, 5, 6, 7, 8, 9, 10, 11}},         // (14)
       {0x9C2D3C81, {0, 1, 2, 5, 6, 7, 8, 9, 10, 11}},         // (14)
+      // SkinShaderEnvMap_Mask_VertexColor (GH Van Halen's Wolf, alternate look): GH5's list as it is; the GH5 -> WoR
+      // step makes it SkinShaderEnvMap_Full_VertexColor without its fifth texture.
+      {0x15DAE507, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}},
   };
   return t;
 }
@@ -857,12 +860,14 @@ std::vector<uint8_t> WtSkinToGh5(Span g, uint32_t node_key) {
     if (m.vcount == 0 || asize % m.vcount != 0) Fail("stream A is not a whole number of vertices");
     const uint32_t st = asize / m.vcount;
     m.colour = (fmt & 0x10) != 0;
-    if (st < 12 + (m.colour ? 4u : 0u) || base + A + asize > g.size()) Fail("stream A not understood");
-    // Stream A: the colour (first, when there is one) and the first of the three UV sets (its last 12 bytes).
+    // Stream A: the colour (first, when there is one), a fourth word when fmt & 0x4000, then the UV sets (half2 each:
+    // three with fmt's 0x2A0000, four with 0xAA0000): the first kept.
+    const uint32_t uv = (m.colour ? 4u : 0u) + ((fmt & 0x4000) ? 4u : 0u);
+    if (st < uv + 4 || base + A + asize > g.size()) Fail("stream A not understood");
     for (uint32_t j = 0; j < m.vcount; ++j) {
       const size_t v = base + A + st * size_t(j);
       if (m.colour) AppendBytes(m.a, g.subspan(v, 4));
-      AppendBytes(m.a, g.subspan(v + st - 12, 4));
+      AppendBytes(m.a, g.subspan(v + uv, 4));
     }
     if (base + B + bsize > g.size() || bsize != 2 * m.icount) Fail("the index list not understood");
     AppendBytes(m.b, g.subspan(base + B, bsize));

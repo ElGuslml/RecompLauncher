@@ -16,8 +16,10 @@ games; `game::kCharacterImport`, needs `kHasModPacks`; a game without it needs n
   all of them (X), opened (A) to a switch per look. The looks switched off are `Options::imported_off`, written as
   `imported_characters_off` (`|` between ids), which the game reads at its start.
 - Play waits for an import still running; closing the launcher cancels it.
-- Sources: GH III (70 looks) and GH Metallica (16 looks: its "GZ" skins and "LZSS" skeletons unwrapped, the World
-  Tour-era skin through the GH5 layout); a title per game over the characters when there are two.
+- Sources: GH III (70 looks), GH Metallica (16 looks: its "GZ" skins and "LZSS" skeletons unwrapped, the World
+  Tour-era skin through the GH5 layout) and GH Van Halen (8 looks, the same World Tour-era reader: stream A's first UV
+  set after the colour and the format's fourth word, GH5's SkinShaderEnvMap_Mask_VertexColor list); a title per game
+  over the characters when there are two.
 - `thirdparty/stb/stb_image_write.h` (v1.16) for its deflate compressor. Texts in the five languages.
 
 ## 3.39.0
