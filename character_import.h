@@ -2,8 +2,10 @@
 // local_docs/87 and 89): the player's own files of the other game (an installed recomp, a disc image or a folder) are
 // read, each character converted to WoR's formats and written as a mod pack of its own, Mods\imported-<game>\
 // (mod_packs.h), which the game loads at its start (GHWoRRecomp's src/imported_characters.cpp):
-//   files\data\pak\archive\cas_imported_<game>.pak.xen / .pab.xen   the pieces (skins, textures, skeletons)
-//   files\data\pak\archive\cas_imported_<game>.txt                   their definitions ([character] blocks)
+//   files\data\pak\archive\cas_imported_<game>.pak.xen / .pab.xen   the pieces (skins, textures, skeletons, cloth,
+//                                                                    instrument parts)
+//   files\data\pak\archive\cas_imported_<game>.txt                   their definitions ([character], [instrument]
+//                                                                    and [instrument_preset] blocks)
 // Nothing of the games is in the launcher: only where to find each piece and how to convert it.
 
 #pragma once
@@ -70,6 +72,7 @@ struct ImportResult {
   std::string error;                 // in English (the log), when not ok
   int characters = 0;                // the definitions written
   int with_hair = 0;                 // of them with moving hair (a .clt, hair_cloth.h)
+  int instruments = 0;               // the instrument parts written (guitars' and basses' bodies, necks, ...)
   std::vector<std::string> skipped;  // a look not converted and why (the log)
   uint64_t bytes = 0;                // the pack's size
 };

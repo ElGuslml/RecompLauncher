@@ -57,6 +57,14 @@ std::vector<uint8_t> Gh3SkinToGh5(std::span<const uint8_t> skin, const Skeleton&
 // with WoR's parameters, its records in GH5's layout, stream A to the colour and the first UV set; the skinning groups
 // (the band skeleton's 128 bones, in WoR's order) and the triangle lists as they are; `node_key` the node's name.
 std::vector<uint8_t> WtSkinToGh5(std::span<const uint8_t> skin, uint32_t node_key);
+// A World Tour-era instrument part (GH Van Halen's: every vertex rigid on Bone_Guitar_Body) in the GH5 layout, as
+// WoR's own skinned instrument parts: the source node's key, the vertex colours kept (WoR's instrument shaders multiply
+// by them), a chrome (4D7335F8) record's two UV sets too (GHWoRRecomp's local_docs/94, vh_to_wor.skinned).
+std::vector<uint8_t> WtInstrumentToGh5(std::span<const uint8_t> part);
+// A World Tour-era instrument part's .tex as WoR's instruments have theirs: each 1_5_5_5 texture (the painted
+// diffuse) read with its alpha a constant 1 (the fetch constant's swizzle 0x60A -> 0xA0A, as all 631 of WoR's), since
+// WoR's instrument shaders use that alpha and GH Van Halen's 1-bit alpha is mostly 0 (a black guitar otherwise).
+std::vector<uint8_t> WtInstrumentTex(std::span<const uint8_t> tex);
 // A .skin in the GH5 layout (GH5's, Band Hero's, Gh3SkinToGh5's or WtSkinToGh5's) in WoR's; `extra_nodes` WoR node
 // records (0x60 each) after the skin's own (a cloth's control nodes).
 std::vector<uint8_t> Gh5SkinToWor(std::span<const uint8_t> skin, std::span<const uint8_t> extra_nodes = {});

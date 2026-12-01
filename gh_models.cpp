@@ -388,8 +388,9 @@ Bytes ConvertScene(Span g, Span extra_nodes) {
 // A mesh as the GH5 layout holds it: its streams and its record's values.
 struct Gh5Mesh {
   size_t record = 0;  // the source record: its first 16 bytes are the sphere
-  Bytes a;            // stream A: the colour (when there is one) and the first UV set
+  Bytes a;            // stream A: the colour (when there is one) and the first UV set (two with two_uv)
   bool colour = false;
+  bool two_uv = false;  // an instrument's chrome: the colour and two UV sets (WoR's GTR60_Neckhead's 000504FE)
   Bytes b;            // the triangle list
   uint32_t icount = 0, vcount = 0;
   uint32_t counts[4] = {};
@@ -461,7 +462,7 @@ Bytes BuildGh5Skin(Span g, size_t s0, const Bytes& matblock, uint32_t nmats, uin
     AppendLEF(bbox, 1.0f);
     for (int c = 0; c < 3; ++c) AppendLEF(bbox, m.hi[c]);
     AppendLEF(bbox, 1.0f);
-    const size_t nst = m.colour ? 8 : 4;
+    const size_t nst = m.two_uv ? 12 : m.colour ? 8 : 4;
     const size_t aoff = Align(prev, 0x20) + 0x20;
     pad_to(aoff, i == 0 ? 0xAA : 0xEE);
     AppendBytes(scene, bbox);
@@ -483,8 +484,8 @@ Bytes BuildGh5Skin(Span g, size_t s0, const Bytes& matblock, uint32_t nmats, uin
     PutBE32(rec, 0x14, 0xFFFFFFFF);
     PutBE32(rec, 0x18, 0xFFFFFFFF);
     PutBE32(rec, 0x1C, uint32_t(m.a.size()));
-    PutBE32(rec, 0x24, m.colour ? 0x000105FE : 0x000105EE);
-    PutBE32(rec, 0x28, 0x111);
+    PutBE32(rec, 0x24, m.two_uv ? 0x000504FE : m.colour ? 0x000105FE : 0x000105EE);
+    PutBE32(rec, 0x28, m.two_uv ? 0x2111 : 0x111);
     PutBE32(rec, 0x2C, uint32_t(0x100 + nst));
     PutBE32(rec, 0x30, uint32_t(boff));
     PutBE32(rec, 0x34, 0xFFFFFFFF);
@@ -526,6 +527,13 @@ const std::vector<std::pair<uint32_t, std::vector<int>>>& WtTemplates() {
       // SkinShaderEnvMap_Mask_VertexColor (GH Van Halen's Wolf, alternate look): GH5's list as it is; the GH5 -> WoR
       // step makes it SkinShaderEnvMap_Full_VertexColor without its fifth texture.
       {0x15DAE507, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}},
+      // GH Van Halen's instruments' five templates: WoR's own instrument templates, the same parameter lists
+      // (GHWoRRecomp's local_docs/94).
+      {0x078B2497, {0, 1, 2, 3, 4, 5, 6, 7, 8}},
+      {0x4D7335F8, {0, 1, 2, 3}},
+      {0x67AA2AE2, {0, 1, 2, 3}},
+      {0xF4E6DB51, {0, 1, 2, 3, 4}},
+      {0xE0AB9772, {0}},
   };
   return t;
 }
@@ -842,7 +850,11 @@ std::vector<uint8_t> Gh3SkinToGh5(Span g, const Skeleton& gh3_skeleton, const st
   return BuildGh5Skin(g, s.s0, matblock, nmats, node_key, meshes);
 }
 
-std::vector<uint8_t> WtSkinToGh5(Span g, uint32_t node_key) {
+namespace {
+
+// WtSkinToGh5 and WtInstrumentToGh5: `instrument` keeps the source node's key, every record's vertex colours, and a
+// chrome (4D7335F8) record's two UV sets (vh_to_wor.skinned).
+Bytes WtToGh5(Span g, uint32_t node_key, bool instrument) {
   // The materials from 0x30 (the block's header at 0x20), each to WoR's parameters (an empty slot as it is).
   const uint32_t nmat = BE16(g, 0x22);
   Bytes matblock;
@@ -871,8 +883,18 @@ std::vector<uint8_t> WtSkinToGh5(Span g, uint32_t node_key) {
   const size_t s0 = at - 0x30, base = s0 + 0x20;
   const uint32_t n = W(g, s0 + 0x4C);
   const size_t rec0 = s0 + W(g, s0 + 0x80);
+  if (instrument) node_key = W(g, s0 + W(g, s0 + 0x70) + 4);
   static const uint8_t kCafe[16] = {0xCA, 0xFE, 0xBA, 0xB4, 0xCA, 0xFE, 0xBA, 0xB4,
                                     0xCA, 0xFE, 0xBA, 0xB4, 0xCA, 0xFE, 0xBA, 0xB4};
+  // A material's template by its name (the source's entries from 0x30).
+  auto template_of = [&](uint32_t name) {
+    size_t e = 0x30;
+    for (uint32_t k = 0; k < nmat; ++k) {
+      if (W(g, e) == name) return W(g, e + 0x70);
+      e += W(g, e + 0x94);
+    }
+    return 0u;
+  };
   std::vector<Gh5Mesh> meshes;
   for (uint32_t i = 0; i < n; ++i) {
     // The World Tour-era record: GH5's with one word less at +0x28 and three more at +0x6C.
@@ -887,15 +909,26 @@ std::vector<uint8_t> WtSkinToGh5(Span g, uint32_t node_key) {
     m.bones = W(g, r + 0x68);
     if (m.vcount == 0 || asize % m.vcount != 0) Fail("stream A is not a whole number of vertices");
     const uint32_t st = asize / m.vcount;
-    m.colour = (fmt & 0x10) != 0;
+    const bool src_colour = (fmt & 0x10) != 0;
+    m.colour = src_colour;
     // Stream A: the colour (first, when there is one), a fourth word when fmt & 0x4000, then the UV sets (half2 each:
     // three with fmt's 0x2A0000, four with 0xAA0000): the first kept.
-    const uint32_t uv = (m.colour ? 4u : 0u) + ((fmt & 0x4000) ? 4u : 0u);
+    const uint32_t uv = (src_colour ? 4u : 0u) + ((fmt & 0x4000) ? 4u : 0u);
     if (st < uv + 4 || base + A + asize > g.size()) Fail("stream A not understood");
+    if (instrument) {
+      int uv_sets = 0;
+      for (int k = 0; k < 4; ++k) uv_sets += ((fmt >> (16 + 2 * k)) & 3) ? 1 : 0;
+      // The vertex colours stay, white as they are: WoR's instrument shaders multiply by them, and without them (the
+      // format WoR's own colourless parts have) GH Van Halen's guitars came out black, 2026-12-01.
+      if (template_of(m.material) == 0x4D7335F8 && uv_sets >= 2) {
+        if (!src_colour || st < uv + 8) Fail("a chrome mesh without its colour or its second UV set");
+        m.two_uv = true;
+      }
+    }
     for (uint32_t j = 0; j < m.vcount; ++j) {
       const size_t v = base + A + st * size_t(j);
       if (m.colour) AppendBytes(m.a, g.subspan(v, 4));
-      AppendBytes(m.a, g.subspan(v + uv, 4));
+      AppendBytes(m.a, g.subspan(v + uv, m.two_uv ? 8 : 4));
     }
     if (base + B + bsize > g.size() || bsize != 2 * m.icount) Fail("the index list not understood");
     AppendBytes(m.b, g.subspan(base + B, bsize));
@@ -928,6 +961,28 @@ std::vector<uint8_t> WtSkinToGh5(Span g, uint32_t node_key) {
     meshes.push_back(std::move(m));
   }
   return BuildGh5Skin(g, s0, matblock, nmat, node_key, meshes);
+}
+
+}  // namespace
+
+std::vector<uint8_t> WtSkinToGh5(Span g, uint32_t node_key) { return WtToGh5(g, node_key, false); }
+
+std::vector<uint8_t> WtInstrumentToGh5(Span g) { return WtToGh5(g, 0, true); }
+
+std::vector<uint8_t> WtInstrumentTex(Span tex) {
+  std::vector<uint8_t> out(tex.begin(), tex.end());
+  if (out.size() < 16 || W(out, 0) != 0xFACECAA7) throw std::runtime_error("not a texture dictionary");
+  const uint32_t count = BE16(out, 6), table = W(out, 8);
+  for (uint32_t n = 0; n < count; ++n) {
+    const size_t entry = table + size_t(n) * 40;
+    if (entry + 40 > out.size()) throw std::runtime_error("a texture entry past the dictionary's end");
+    const size_t fetch = size_t(W(out, entry + 28)) + 28;   // the texture's header, its fetch constant at +28
+    if (fetch + 24 > out.size()) throw std::runtime_error("a texture header past the dictionary's end");
+    if ((W(out, fetch + 4) & 0x3F) != 3) continue;           // k_1_5_5_5
+    const uint32_t d3 = W(out, fetch + 12);
+    PutBE32(out, fetch + 12, (d3 & ~(7u << 10)) | (5u << 10));   // swizzle's alpha (bits 10-12) = constant 1
+  }
+  return out;
 }
 
 std::vector<uint8_t> Gh5SkinToWor(Span g, Span extra_nodes) {

@@ -37,6 +37,14 @@ games; `game::kCharacterImport`, needs `kHasModPacks`; a game without it needs n
   level (clothes do not lie in the body at bind). A mesh moves with one piece; the skin gets a node a piece and the
   definitions a collision list a piece. The first mesh's third stream leaves room for 4 nodes (King Diamond's 3
   did not fit before the 4 KB boundary).
+- GH Van Halen's guitars and basses (2026-12-01): the 71 part models of its 9 guitars and 3 basses (its four CAS
+  paks) go into its pack (`WtInstrumentToGh5`: every vertex rigid on Bone_Guitar_Body, the vertex colours kept,
+  WoR's instrument shaders multiply by them; a chrome record's two UV sets; `WtInstrumentTex`: each painted
+  1_5_5_5 diffuse read with alpha 1, as all of WoR's), with `[instrument]` (a part: its array, id, mesh, a body's
+  parts, a bridge's string placement) and `[instrument_preset]` (a whole instrument) definitions, and its looks
+  play the Red Frankenstrat and the Blue Bass (`guitar=` / `bass=`); the Characters page reads only the `[character]` blocks as looks. The tables of parts and presets
+  (`kGhvhParts`, `kGhvhPresets`) are names and numbers of the game's own scripts; the models come from the
+  player's copy.
 - `thirdparty/stb/stb_image_write.h` (v1.16) for its deflate compressor. Texts in the five languages.
 
 ## 3.39.0

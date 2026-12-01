@@ -213,6 +213,19 @@ std::string LowerAscii(std::string s) {
   return s;
 }
 
+// `text` cut at each `separator`, empty pieces left out.
+std::vector<std::string> Split(std::string_view text, char separator) {
+  std::vector<std::string> out;
+  size_t start = 0;
+  while (start <= text.size()) {
+    size_t end = text.find(separator, start);
+    if (end == std::string_view::npos) end = text.size();
+    if (end > start) out.emplace_back(text.substr(start, end - start));
+    start = end + 1;
+  }
+  return out;
+}
+
 struct Failure : std::runtime_error {
   using std::runtime_error::runtime_error;
 };
@@ -308,9 +321,9 @@ class PackWriter {
   gh::ArchiveWriter& archive() { return *archive_; }
   std::string defs;
 
-  // One [character] block of the definitions.
-  void Define(const std::vector<std::pair<std::string, std::string>>& fields) {
-    defs += "[character]\n";
+  // One block of the definitions: [character] or the instruments' [instrument] / [instrument_preset].
+  void Define(const std::vector<std::pair<std::string, std::string>>& fields, const char* section = "character") {
+    defs += std::string("[") + section + "]\n";
     for (const auto& [k, v] : fields) defs += k + "=" + v + "\n";
     defs += "\n";
   }
@@ -475,18 +488,136 @@ constexpr WtLook kGhvhLooks[] = {
     {"david_lee_roth", "gh_rocker_male_dlr", "DLR", "David Lee Roth", 1},
     {"david_lee_roth_alt", "gh_rocker_male_dlralt", "DLR", "David Lee Roth", 2},
 };
+// A World Tour-era game's instrument part (a guitar's or a bass's body, neck, head, pickguard, bridge, knobs or
+// pickups, each its own model rigid on Bone_Guitar_Body): its CAS array, its id, its model's path in the game's paks
+// (without the extension), its body's inclusions ("array:id,id;...") and its bridge's string properties
+// ("guitar_string_start=<global>:<field>=<value>,...|..."), as the definitions write them. And a preset: a whole
+// instrument by its parts ("array:id;..."). Names and numbers of the game's own scripts (GHWoRRecomp's
+// local_docs/evidence/94_ghvh_instruments/gen_vh_table.py made these); the models come from the player's copy.
+struct WtPart {
+  const char* array;
+  const char* id;
+  const char* source;
+  const char* include;
+  const char* strings;
+};
+struct WtPreset {
+  const char* id;
+  const char* instrument;  // "guitar" or "bass"
+  const char* name;
+  const char* parts;
+};
+// GH Van Halen's guitars and basses: 9 and 3 (GHWoRRecomp's local_docs/94).
+constexpr WtPart kGhvhParts[] = {
+    {"CAS_Guitar_Body", "Guitar_Body_VH1", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Body_Style_VH1", "CAS_Guitar_Pickguards:GTR_Pickguard_VH1;CAS_Guitar_Pickups:GTR_Pickup_Style_VH1;CAS_Guitar_Knobs:GTR_Knob_Type_VH1;cas_guitar_bridges:GTR_Hardware_VH1;CAS_Guitar_Neck:GTR_Neck_VH1;CAS_Guitar_Head:GTR_Headstock_VH1", ""},
+    {"CAS_Guitar_Body", "Guitar_Body_VH2", "models\\CAR_Instruments\\Guitar\\VH\\Guitar_Body_Style_VH2", "CAS_Guitar_Pickguards:none;CAS_Guitar_Pickups:GTR_Pickup_Style_VH2;CAS_Guitar_Knobs:GTR_Knob_Type_VH2;cas_guitar_bridges:GTR_Hardware_VH2;CAS_Guitar_Neck:GTR_Neck_VH2;CAS_Guitar_Head:GTR_Headstock_VH2", ""},
+    {"CAS_Guitar_Body", "Guitar_Body_VH4", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Body_Style_VH4", "CAS_Guitar_Pickguards:none;CAS_Guitar_Pickups:GTR_Pickup_Style_VH4;CAS_Guitar_Knobs:GTR_Knob_Type_VH4;cas_guitar_bridges:GTR_Hardware_VH4;CAS_Guitar_Neck:GTR_Neck_VH4;CAS_Guitar_Head:GTR_Headstock_VH4", ""},
+    {"CAS_Guitar_Body", "Guitar_Body_VHShark", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Body_Style_VHShark", "CAS_Guitar_Pickguards:GTR_Pickguard_VHShark;CAS_Guitar_Pickups:GTR_Pickup_Style_VHShark;CAS_Guitar_Knobs:GTR_Knob_Type_VHShark;cas_guitar_bridges:GTR_Hardware_VHShark;CAS_Guitar_Neck:GTR_Neck_VHShark;CAS_Guitar_Head:GTR_Headstock_VHShark", ""},
+    {"CAS_Guitar_Body", "Guitar_Body_VHFstrat", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Body_Style_VHFstrat", "CAS_Guitar_Pickguards:GTR_Pickguard_VHFstrat;CAS_Guitar_Pickups:GTR_Pickup_Style_VHFstrat;CAS_Guitar_Knobs:GTR_Knob_Type_VHFstrat;cas_guitar_bridges:GTR_Hardware_VHFstrat;CAS_Guitar_Neck:GTR_Neck_VHFstrat;CAS_Guitar_Head:GTR_Headstock_VHFstrat", ""},
+    {"CAS_Guitar_Body", "Guitar_Body_VHWolf", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Body_Style_VHWolf", "CAS_Guitar_Pickguards:none;CAS_Guitar_Pickups:GTR_Pickup_Style_VHWolf;CAS_Guitar_Knobs:GTR_Knob_Type_VHWolf;cas_guitar_bridges:GTR_Hardware_VHWolf;CAS_Guitar_Neck:GTR_Neck_VHWolf;CAS_Guitar_Head:GTR_Headstock_VHWolf", ""},
+    {"CAS_Guitar_Body", "Guitar_Body_VHBWolf", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Body_Style_VHBWolf", "CAS_Guitar_Pickguards:none;CAS_Guitar_Pickups:GTR_Pickup_Style_VHWolf;CAS_Guitar_Knobs:GTR_Knob_Type_VHWolf;cas_guitar_bridges:GTR_Hardware_VHWolf;CAS_Guitar_Neck:GTR_Neck_VHWolf;CAS_Guitar_Head:GTR_Headstock_VHBWolf", ""},
+    {"CAS_Guitar_Body", "Guitar_Body_VHSWolf", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Body_Style_VHSWolf", "CAS_Guitar_Pickguards:none;CAS_Guitar_Pickups:GTR_Pickup_Style_VHWolf;CAS_Guitar_Knobs:GTR_Knob_Type_VHWolf;cas_guitar_bridges:GTR_Hardware_VHWolf;CAS_Guitar_Neck:GTR_Neck_VHWolf;CAS_Guitar_Head:GTR_Headstock_VHSWolf", ""},
+    {"CAS_Guitar_Body", "Guitar_Body_VHDLR", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Body_Style_VHDLR", "CAS_Guitar_Pickguards:GTR_Pickguard_VHDLR;CAS_Guitar_Pickups:GTR_Pickup_Style_VHDLR;CAS_Guitar_Knobs:GTR_Knob_Type_VHDLR;cas_guitar_bridges:GTR_Hardware_VHDLR;CAS_Guitar_Neck:GTR_Neck_VHDLR;CAS_Guitar_Head:GTR_Headstock_VHDLR", ""},
+    {"CAS_Guitar_Neck", "GTR_Neck_VH1", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Neck_VH1", "", ""},
+    {"CAS_Guitar_Neck", "GTR_Neck_VH2", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Neck_VH2", "", ""},
+    {"CAS_Guitar_Neck", "GTR_Neck_VH4", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Neck_VH4", "", ""},
+    {"CAS_Guitar_Neck", "GTR_Neck_VHShark", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Neck_VHShark", "", ""},
+    {"CAS_Guitar_Neck", "GTR_Neck_VHFstrat", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Neck_VHFstrat", "", ""},
+    {"CAS_Guitar_Neck", "GTR_Neck_VHWolf", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Neck_VHWolf", "", ""},
+    {"CAS_Guitar_Neck", "GTR_Neck_VHDLR", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Neck_VHDLR", "", ""},
+    {"CAS_Guitar_Head", "GTR_Headstock_VH1", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Headstock_VH1", "", ""},
+    {"CAS_Guitar_Head", "GTR_Headstock_VH2", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Headstock_VH2", "", ""},
+    {"CAS_Guitar_Head", "GTR_Headstock_VH4", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Headstock_VH4", "", ""},
+    {"CAS_Guitar_Head", "GTR_Headstock_VHShark", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Headstock_VHShark", "", ""},
+    {"CAS_Guitar_Head", "GTR_Headstock_VHFstrat", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Headstock_VHFstrat", "", ""},
+    {"CAS_Guitar_Head", "GTR_Headstock_VHWolf", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Headstock_VHWolf", "", ""},
+    {"CAS_Guitar_Head", "GTR_Headstock_VHBWolf", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Headstock_VHBWolf", "", ""},
+    {"CAS_Guitar_Head", "GTR_Headstock_VHSWolf", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Headstock_VHSWolf", "", ""},
+    {"CAS_Guitar_Head", "GTR_Headstock_VHDLR", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Headstock_VHDLR", "", ""},
+    {"CAS_Guitar_Pickguards", "GTR_Pickguard_VH1", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Pickguard_VH1", "", ""},
+    {"CAS_Guitar_Pickguards", "GTR_Pickguard_VHFstrat", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Pickguard_VHFstrat", "", ""},
+    {"CAS_Guitar_Pickguards", "GTR_Pickguard_VHShark", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Pickguard_VHShark", "", ""},
+    {"CAS_Guitar_Pickguards", "GTR_Pickguard_VHDLR", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Pickguard_VHDLR", "", ""},
+    {"cas_guitar_bridges", "GTR_Hardware_VH1", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Hardware_VH1", "", "guitar_string_start=gtr_hardware_vh1_string_start_properties:start_push_out_dist=0.021,start_spacing=0.01125,start_extend_left_dist=0.0485,start_move_up_dist=0.027,num_strings=6|guitar_string_end=gtr_hardware_vh1_string_end_properties:end_push_out_dist=0.012,end_spacing=0.008,end_extend_right=0.716,end_move_up_dist=0.018"},
+    {"cas_guitar_bridges", "GTR_Hardware_VH2", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Hardware_VH2", "", "guitar_string_start=gtr_hardware_vh2_string_start_properties:start_push_out_dist=0.021,start_spacing=0.01125,start_extend_left_dist=0.0575,start_move_up_dist=0.027,num_strings=6|guitar_string_end=gtr_hardware_vh2_string_end_properties:end_push_out_dist=0.012,end_spacing=0.008,end_extend_right=0.716,end_move_up_dist=0.018"},
+    {"cas_guitar_bridges", "GTR_Hardware_VH4", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Hardware_VH4", "", "guitar_string_start=gtr_hardware_vh4_string_start_properties:start_push_out_dist=0.021,start_spacing=0.0105,start_extend_left_dist=0.03,start_move_up_dist=0.027,num_strings=6|guitar_string_end=gtr_hardware_vh4_string_end_properties:end_push_out_dist=0.012,end_spacing=0.008,end_extend_right=0.716,end_move_up_dist=0.018"},
+    {"cas_guitar_bridges", "GTR_Hardware_VHShark", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Hardware_VHShark", "", "guitar_string_start=gtr_hardware_vhshark_string_start_properties:start_push_out_dist=0.0221,start_spacing=0.01125,start_extend_left_dist=0.065,start_move_up_dist=0.027,num_strings=6|guitar_string_end=gtr_hardware_vhshark_string_end_properties:end_push_out_dist=0.012,end_spacing=0.008,end_extend_right=0.716,end_move_up_dist=0.018"},
+    {"cas_guitar_bridges", "GTR_Hardware_VHFstrat", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Hardware_VHFstrat", "", "guitar_string_start=gtr_hardware_vhfstrat_string_start_properties:start_push_out_dist=0.021,start_spacing=0.01125,start_extend_left_dist=0.05,start_move_up_dist=0.027,num_strings=6|guitar_string_end=gtr_hardware_vhfstrat_string_end_properties:end_push_out_dist=0.012,end_spacing=0.008,end_extend_right=0.716,end_move_up_dist=0.018"},
+    {"cas_guitar_bridges", "GTR_Hardware_VHWolf", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Hardware_VHWolf", "", "guitar_string_start=gtr_hardware_vhwolf_string_start_properties:start_push_out_dist=0.021,start_spacing=0.01125,start_extend_left_dist=0.07,start_move_up_dist=0.027,num_strings=6|guitar_string_end=gtr_hardware_vhwolf_string_end_properties:end_push_out_dist=0.012,end_spacing=0.008,end_extend_right=0.716,end_move_up_dist=0.018"},
+    {"cas_guitar_bridges", "GTR_Hardware_VHDLR", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Hardware_VHDLR", "", "guitar_string_start=gtr_hardware_vhdlr_string_start_properties:start_push_out_dist=0.0221,start_spacing=0.01125,start_extend_left_dist=0.065,start_move_up_dist=0.027,num_strings=6|guitar_string_end=gtr_hardware_vhdlr_string_end_properties:end_push_out_dist=0.012,end_spacing=0.008,end_extend_right=0.716,end_move_up_dist=0.018"},
+    {"CAS_Guitar_Knobs", "GTR_Knob_Type_VH1", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Knob_Type_VH1", "", ""},
+    {"CAS_Guitar_Knobs", "GTR_Knob_Type_VH2", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Knob_Type_VH2", "", ""},
+    {"CAS_Guitar_Knobs", "GTR_Knob_Type_VH4", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Knob_Type_VH4", "", ""},
+    {"CAS_Guitar_Knobs", "GTR_Knob_Type_VHShark", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Knob_Type_VHShark", "", ""},
+    {"CAS_Guitar_Knobs", "GTR_Knob_Type_VHFstrat", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Knob_Type_VHFstrat", "", ""},
+    {"CAS_Guitar_Knobs", "GTR_Knob_Type_VHWolf", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Knob_Type_VHWolf", "", ""},
+    {"CAS_Guitar_Knobs", "GTR_Knob_Type_VHDLR", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Knob_Type_VHDLR", "", ""},
+    {"CAS_Guitar_Pickups", "GTR_Pickup_Style_VH1", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Pickup_Style_VH1", "", ""},
+    {"CAS_Guitar_Pickups", "GTR_Pickup_Style_VH2", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Pickup_Style_VH2", "", ""},
+    {"CAS_Guitar_Pickups", "GTR_Pickup_Style_VH4", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Pickup_Style_VH4", "", ""},
+    {"CAS_Guitar_Pickups", "GTR_Pickup_Style_VHShark", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Pickup_Style_VHShark", "", ""},
+    {"CAS_Guitar_Pickups", "GTR_Pickup_Style_VHFstrat", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Pickup_Style_VHFstrat", "", ""},
+    {"CAS_Guitar_Pickups", "GTR_Pickup_Style_VHWolf", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Pickup_Style_VHWolf", "", ""},
+    {"CAS_Guitar_Pickups", "GTR_Pickup_Style_VHDLR", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Pickup_Style_VHDLR", "", ""},
+    {"CAS_Bass_Body", "Bass_Body_Style_VHYStripe", "models\\CAR_Instruments\\Bass\\VH\\Bass_Body_Style_VHYstripe", "CAS_Bass_Neck:Bass_Neck_VHYStripe;CAS_Bass_Pickguards:Bass_Pickguard_VHYStripe;CAS_Bass_Pickups:Bass_Pickup_VHYStripe;CAS_Bass_Knobs:Bass_Knob_Type_VHYStripe;cas_bass_bridges:Bass_Hardware_VHYStripe;CAS_Bass_Head:Bass_Headstock_VHYStripe", ""},
+    {"CAS_Bass_Body", "Bass_Body_Style_VHRed", "models\\CAR_Instruments\\Bass\\VH\\Bass_Body_Style_VHRed", "CAS_Bass_Neck:Bass_Neck_VHRed;CAS_Bass_Pickguards:Bass_Pickguard_VHRed;CAS_Bass_Pickups:Bass_Pickup_VHRed;CAS_Bass_Knobs:Bass_Knob_Type_VHRed;cas_bass_bridges:Bass_Hardware_VHRed;CAS_Bass_Head:Bass_Headstock_VHRed", ""},
+    {"CAS_Bass_Body", "Bass_Body_Style_VHBlue", "models\\CAR_Instruments\\Bass\\VH\\Bass_Body_Style_VHBlue", "CAS_Bass_Neck:Bass_Neck_VHBlue;CAS_Bass_Pickguards:Bass_Pickguard_VHBlue;CAS_Bass_Pickups:Bass_Pickup_VHBlue;CAS_Bass_Knobs:Bass_Knob_Type_VHBlue;cas_bass_bridges:Bass_Hardware_VHBlue;CAS_Bass_Head:Bass_Headstock_VHBlue", ""},
+    {"CAS_Bass_Neck", "Bass_Neck_VHYStripe", "models\\CAR_Instruments\\bass\\VH\\Bass_Neck_VHYstripe", "", ""},
+    {"CAS_Bass_Neck", "Bass_Neck_VHRed", "models\\CAR_Instruments\\bass\\VH\\Bass_Neck_VHRed", "", ""},
+    {"CAS_Bass_Neck", "Bass_Neck_VHBlue", "models\\CAR_Instruments\\bass\\VH\\Bass_Neck_VHBlue", "", ""},
+    {"CAS_Bass_Head", "Bass_Headstock_VHYStripe", "models\\CAR_Instruments\\bass\\VH\\Bass_Headstock_VHYstripe", "", ""},
+    {"CAS_Bass_Head", "Bass_Headstock_VHRed", "models\\CAR_Instruments\\bass\\VH\\Bass_Headstock_VHRed", "", ""},
+    {"CAS_Bass_Head", "Bass_Headstock_VHBlue", "models\\CAR_Instruments\\bass\\VH\\Bass_Headstock_VHBlue", "", ""},
+    {"CAS_Bass_Pickguards", "Bass_Pickguard_VHYStripe", "models\\CAR_Instruments\\bass\\VH\\Bass_Pickguard_VHYstripe", "", ""},
+    {"CAS_Bass_Pickguards", "Bass_Pickguard_VHRed", "models\\CAR_Instruments\\bass\\VH\\Bass_Pickguard_VHRed", "", ""},
+    {"CAS_Bass_Pickguards", "Bass_Pickguard_VHBlue", "models\\CAR_Instruments\\bass\\VH\\Bass_Pickguard_VHBlue", "", ""},
+    {"cas_bass_bridges", "Bass_Hardware_VHYStripe", "models\\CAR_Instruments\\Bass\\VH\\Bass_Hardware_VHYstripe", "", "bass_string_start=Bass_Hardware_VHYstripe_String_Start:start_push_out_dist=0.05,start_spacing=0.0215,start_extend_left_dist=0.191,start_move_up_dist=0.027,num_strings=4"},
+    {"cas_bass_bridges", "Bass_Hardware_VHRed", "models\\CAR_Instruments\\Bass\\VH\\Bass_Bridge_VHRed", "", "bass_string_start=Bass_Hardware_VHRed_String_Start:start_push_out_dist=0.05,start_spacing=0.0215,start_extend_left_dist=0.191,start_move_up_dist=0.027,num_strings=4"},
+    {"cas_bass_bridges", "Bass_Hardware_VHBlue", "models\\CAR_Instruments\\Bass\\VH\\Bass_Bridge_VHBlue", "", "bass_string_start=Bass_Hardware_VHBlue_String_Start:start_push_out_dist=0.02,start_spacing=0.0215,start_extend_left_dist=0.191,start_move_up_dist=0.027,num_strings=4"},
+    {"CAS_Bass_Knobs", "Bass_Knob_Type_VHYStripe", "models\\CAR_Instruments\\bass\\VH\\Bass_Knob_Type_VHYstripe", "", ""},
+    {"CAS_Bass_Knobs", "Bass_Knob_Type_VHRed", "models\\CAR_Instruments\\bass\\VH\\Bass_Knob_Type_VHRed", "", ""},
+    {"CAS_Bass_Knobs", "Bass_Knob_Type_VHBlue", "models\\CAR_Instruments\\bass\\VH\\Bass_Knob_Type_VHBlue", "", ""},
+    {"CAS_Bass_Pickups", "Bass_Pickup_VHYStripe", "models\\CAR_Instruments\\Bass\\VH\\Bass_Pickup_VHYstripe", "", ""},
+    {"CAS_Bass_Pickups", "Bass_Pickup_VHRed", "models\\CAR_Instruments\\Bass\\VH\\Bass_Pickup_VHRed", "", ""},
+    {"CAS_Bass_Pickups", "Bass_Pickup_VHBlue", "models\\CAR_Instruments\\Bass\\VH\\Bass_Pickup_VHBlue", "", ""},
+};
+constexpr WtPreset kGhvhPresets[] = {
+    {"VH_White_Frankenstrat", "guitar", "White Frankenstrat", "CAS_Guitar_Body:Guitar_Body_VH1;CAS_Guitar_Neck:GTR_Neck_VH1;CAS_Guitar_Head:GTR_Headstock_VH1;CAS_Guitar_Pickguards:GTR_Pickguard_VH1;cas_guitar_bridges:GTR_Hardware_VH1;CAS_Guitar_Knobs:GTR_Knob_Type_VH1;CAS_Guitar_Pickups:GTR_Pickup_Style_VH1"},
+    {"VH_BlackAndYellow_Charvel", "guitar", "Black and Yellow Charvel", "CAS_Guitar_Body:Guitar_Body_VH2;CAS_Guitar_Neck:GTR_Neck_VH2;CAS_Guitar_Head:GTR_Headstock_VH2;CAS_Guitar_Pickguards:none;cas_guitar_bridges:GTR_Hardware_VH2;CAS_Guitar_Knobs:GTR_Knob_Type_VH2;CAS_Guitar_Pickups:GTR_Pickup_Style_VH2"},
+    {"VH_Danelectro_Star", "guitar", "Danelectro Star", "CAS_Guitar_Body:Guitar_Body_VH4;CAS_Guitar_Neck:GTR_Neck_VH4;CAS_Guitar_Head:GTR_Headstock_VH4;CAS_Guitar_Pickguards:none;cas_guitar_bridges:GTR_Hardware_VH4;CAS_Guitar_Knobs:GTR_Knob_Type_VH4;CAS_Guitar_Pickups:GTR_Pickup_Style_VH4"},
+    {"VH_IBanez_Destroyer", "guitar", "Ibanez Destroyer", "CAS_Guitar_Body:Guitar_Body_VHShark;CAS_Guitar_Neck:GTR_Neck_VHShark;CAS_Guitar_Head:GTR_Headstock_VHShark;CAS_Guitar_Pickguards:GTR_Pickguard_VHShark;cas_guitar_bridges:GTR_Hardware_VHShark;CAS_Guitar_Knobs:GTR_Knob_Type_VHShark;CAS_Guitar_Pickups:GTR_Pickup_Style_VHShark"},
+    {"VH_Red_Frankenstrat", "guitar", "Red Frankenstrat", "CAS_Guitar_Body:Guitar_Body_VHFstrat;CAS_Guitar_Neck:GTR_Neck_VHFstrat;CAS_Guitar_Head:GTR_Headstock_VHFstrat;CAS_Guitar_Pickguards:GTR_Pickguard_VHFstrat;cas_guitar_bridges:GTR_Hardware_VHFstrat;CAS_Guitar_Knobs:GTR_Knob_Type_VHFstrat;CAS_Guitar_Pickups:GTR_Pickup_Style_VHFstrat"},
+    {"VH_White_Wolfgang", "guitar", "White Wolfgang", "CAS_Guitar_Body:Guitar_Body_VHWolf;CAS_Guitar_Neck:GTR_Neck_VHWolf;CAS_Guitar_Head:GTR_Headstock_VHWolf;CAS_Guitar_Pickguards:none;cas_guitar_bridges:GTR_Hardware_VHWolf;CAS_Guitar_Knobs:GTR_Knob_Type_VHWolf;CAS_Guitar_Pickups:GTR_Pickup_Style_VHWolf"},
+    {"VH_Black_Wolfgang", "guitar", "Black Wolfgang", "CAS_Guitar_Body:Guitar_Body_VHBWolf;CAS_Guitar_Neck:GTR_Neck_VHWolf;CAS_Guitar_Head:GTR_Headstock_VHBWolf;CAS_Guitar_Pickguards:none;cas_guitar_bridges:GTR_Hardware_VHWolf;CAS_Guitar_Knobs:GTR_Knob_Type_VHWolf;CAS_Guitar_Pickups:GTR_Pickup_Style_VHWolf"},
+    {"VH_Sunburst_Wolfgang", "guitar", "Sunburst Wolfgang", "CAS_Guitar_Body:Guitar_Body_VHSWolf;CAS_Guitar_Neck:GTR_Neck_VHWolf;CAS_Guitar_Head:GTR_Headstock_VHSWolf;CAS_Guitar_Pickguards:none;cas_guitar_bridges:GTR_Hardware_VHWolf;CAS_Guitar_Knobs:GTR_Knob_Type_VHWolf;CAS_Guitar_Pickups:GTR_Pickup_Style_VHWolf"},
+    {"VH_DLR_Acoustic", "guitar", "DLR Acoustic", "CAS_Guitar_Body:Guitar_Body_VHDLR;CAS_Guitar_Neck:GTR_Neck_VHDLR;CAS_Guitar_Head:GTR_Headstock_VHDLR;CAS_Guitar_Pickguards:GTR_Pickguard_VHDLR;cas_guitar_bridges:GTR_Hardware_VHDLR;CAS_Guitar_Knobs:GTR_Knob_Type_VHDLR;CAS_Guitar_Pickups:GTR_Pickup_Style_VHDLR"},
+    {"VH_BlackAndYellow_Bass", "bass", "Black and Yellow Bass", "CAS_Bass_Body:Bass_Body_Style_VHYStripe;CAS_Bass_Neck:Bass_Neck_VHYStripe;CAS_Bass_Head:Bass_Headstock_VHYStripe;CAS_Bass_Pickguards:Bass_Pickguard_VHYStripe;cas_bass_bridges:Bass_Hardware_VHYStripe;CAS_Bass_Knobs:Bass_Knob_Type_VHYStripe;CAS_Bass_Pickups:Bass_Pickup_VHYStripe"},
+    {"VH_Blue_Bass", "bass", "Blue Bass", "CAS_Bass_Body:Bass_Body_Style_VHBlue;CAS_Bass_Neck:Bass_Neck_VHBlue;CAS_Bass_Head:Bass_Headstock_VHBlue;CAS_Bass_Pickguards:Bass_Pickguard_VHBlue;cas_bass_bridges:Bass_Hardware_VHBlue;CAS_Bass_Knobs:Bass_Knob_Type_VHBlue;CAS_Bass_Pickups:Bass_Pickup_VHBlue"},
+    {"VH_Red_Striped_Bass", "bass", "Red Striped Bass", "CAS_Bass_Body:Bass_Body_Style_VHRed;CAS_Bass_Neck:Bass_Neck_VHRed;CAS_Bass_Head:Bass_Headstock_VHRed;CAS_Bass_Pickguards:Bass_Pickguard_VHRed;cas_bass_bridges:Bass_Hardware_VHRed;CAS_Bass_Knobs:Bass_Knob_Type_VHRed;CAS_Bass_Pickups:Bass_Pickup_VHRed"},
+};
+constexpr const char* kGhvhInstrumentPaks[] = {"DATA/PAK/CAS/cas_guitarpak.pak.xen", "DATA/PAK/CAS/cas_guitarpak_nh.pak.xen",
+                                               "DATA/PAK/CAS/cas_basspak.pak.xen", "DATA/PAK/CAS/cas_basspak_nh.pak.xen"};
+
 // A World Tour-era game: its id (SourceGames'), its short name in the characters' names, the prefix of its files and
-// ids, its looks, whether its looks get moving hair (hair_cloth.h). Both keep their characters in the same two
-// archives.
+// ids, its looks, whether its looks get moving hair (hair_cloth.h), its instruments (their parts, presets and paks)
+// and the presets its characters play by default. Both keep their characters in the same two archives.
 struct WtGame {
   const char* id;
   const char* title;
   const char* prefix;
   std::span<const WtLook> looks;
   bool hair;
+  std::span<const WtPart> parts = {};
+  std::span<const WtPreset> presets = {};
+  std::span<const char* const> instrument_paks = {};
+  const char* guitar = nullptr;  // every look's guitar preset
+  const char* bass = nullptr;
 };
 constexpr WtGame kGhm{"ghm", "GH Metallica", "GHM", kGhmLooks, true};
-constexpr WtGame kGhvh{"ghvh", "GH Van Halen", "GHVH", kGhvhLooks, true};
+constexpr WtGame kGhvh{"ghvh",         "GH Van Halen",       "GHVH",
+                       kGhvhLooks,     true,                 kGhvhParts,
+                       kGhvhPresets,   kGhvhInstrumentPaks,  "VH_Red_Frankenstrat",
+                       "VH_Blue_Bass"};
 constexpr const char* kWtParts = "DATA/PAK/CAS/cas_full_parts.pak.xen";
 constexpr const char* kWtSkeletons = "DATA/COMPRESSED/PAK/global_rag_skel.pak.xen";
 
@@ -498,6 +629,78 @@ std::unordered_map<uint32_t, std::vector<uint8_t>> PakFiles(const SourceFiles& f
   std::unordered_map<uint32_t, std::vector<uint8_t>> out;
   for (const gh::PakEntry& e : gh::PakEntries(pak)) {
     out[e.full] = gh::Unwrap(std::span<const uint8_t>(pak).subspan(e.at, e.size));
+  }
+  return out;
+}
+
+// A game's instruments converted (WtInstrumentToGh5 then Gh5SkinToWor; the .tex as it is): the archive's files, the
+// definitions' [instrument] and [instrument_preset] sections, the presets whose every part came out.
+struct WtInstruments {
+  std::vector<std::pair<std::string, std::vector<uint8_t>>> files;
+  std::vector<std::vector<std::pair<std::string, std::string>>> parts, presets;
+  std::set<std::string> whole;
+};
+
+WtInstruments ConvertWtInstruments(const WtGame& game, const SourceFiles& files, ImportResult& result) {
+  WtInstruments out;
+  if (game.parts.empty()) return out;
+  std::unordered_map<uint32_t, std::vector<uint8_t>> paks;
+  for (const char* path : game.instrument_paks) {
+    if (!files.Exists(path)) {
+      result.skipped.push_back(std::string(path) + " not found: no instruments");
+      return out;
+    }
+    for (auto& [key, data] : PakFiles(files, path)) paks.emplace(key, std::move(data));
+  }
+  std::set<std::string> converted, failed, seen;
+  for (const WtPart& part : game.parts) {
+    const std::string source = part.source;
+    const std::string path =
+        std::string("models\\") + game.prefix + "\\Instruments\\" + source.substr(source.find_last_of('\\') + 1);
+    if (!seen.count(path)) {
+      seen.insert(path);
+      auto skin = paks.find(gh::Key(source + ".skin"));
+      auto tex = paks.find(gh::Key(source + ".tex"));
+      if (skin == paks.end() || tex == paks.end()) {
+        result.skipped.push_back(source + ": its skin or texture not found");
+        failed.insert(path);
+      } else {
+        try {
+          out.files.emplace_back(path + ".skin", gh::Gh5SkinToWor(gh::WtInstrumentToGh5(skin->second)));
+          out.files.emplace_back(path + ".tex", gh::WtInstrumentTex(tex->second));
+        } catch (const std::runtime_error& e) {
+          result.skipped.push_back(source + ": " + e.what());
+          failed.insert(path);
+        }
+      }
+    }
+    if (failed.count(path)) continue;
+    converted.insert(LowerAscii(part.id));
+    std::vector<std::pair<std::string, std::string>> fields = {
+        {"array", part.array}, {"id", part.id}, {"mesh", path}, {"game", game.id}};
+    for (const std::string& line : Split(part.strings, '|')) {
+      const size_t eq = line.find('=');
+      if (eq != std::string::npos) fields.emplace_back(line.substr(0, eq), line.substr(eq + 1));
+    }
+    if (*part.include) fields.emplace_back("include", part.include);
+    out.parts.push_back(std::move(fields));
+    ++result.instruments;
+  }
+  for (const WtPreset& preset : game.presets) {
+    bool whole = true;
+    for (const std::string& p : Split(preset.parts, ';')) {
+      const std::string id = p.substr(p.find(':') + 1);
+      if (id != "none" && !converted.count(LowerAscii(id))) whole = false;
+    }
+    if (!whole) {
+      result.skipped.push_back(std::string(preset.id) + ": a part missing");
+      continue;
+    }
+    out.whole.insert(preset.id);
+    out.presets.push_back({{"id", preset.id},
+                           {"instrument", preset.instrument},
+                           {"name", std::string(preset.name) + " (" + game.title + ")"},
+                           {"parts", preset.parts}});
   }
   return out;
 }
@@ -515,6 +718,10 @@ ImportResult ImportWt(const WtGame& game, const SourceFiles& files, const std::f
   const int total = int(game.looks.size());
   int done = 0;
   const std::string prefix = game.prefix;
+  // Its guitars and basses first: a look names its game's guitar and bass only when they came out whole.
+  const WtInstruments instruments = ConvertWtInstruments(game, files, result);
+  const bool own_guitar = game.guitar && instruments.whole.count(game.guitar);
+  const bool own_bass = game.bass && instruments.whole.count(game.bass);
   for (const WtLook& look : game.looks) {
     if (cancel && cancel->load()) throw Failure("cancelled");
     if (progress) progress(done, total);
@@ -566,6 +773,8 @@ ImportResult ImportWt(const WtGame& game, const SourceFiles& files, const std::f
           {"stick_left", Fixed6(built.left)},
           {"stick_right", Fixed6(built.right)},
           {"like", like}};
+      if (own_guitar) fields.emplace_back("guitar", game.guitar);
+      if (own_bass) fields.emplace_back("bass", game.bass);
       if (!hair.clt.empty()) {
         fields.insert(fields.end(), {{"cloth", mesh},
                                      {"cloth_coll_skeleton", gh::kHairCollisionSkeleton},
@@ -580,6 +789,9 @@ ImportResult ImportWt(const WtGame& game, const SourceFiles& files, const std::f
       result.skipped.push_back(std::string(look.mesh) + ": " + e.what());
     }
   }
+  for (const auto& [path, data] : instruments.files) pack.archive().Add(path, data);
+  for (const auto& fields : instruments.parts) pack.Define(fields, "instrument");
+  for (const auto& fields : instruments.presets) pack.Define(fields, "instrument_preset");
   if (progress) progress(done, total);
   result.bytes = pack.Finish();
   if (result.characters == 0) throw Failure(std::string("no ") + game.title + " character could be converted");
@@ -617,6 +829,10 @@ std::vector<ImportedLook> ReadImportedLooks(const std::filesystem::path& definit
     if (line == "[character]") {
       out.emplace_back();
       in_block = true;
+      continue;
+    }
+    if (line.front() == '[') {   // another section ([instrument], [instrument_preset]): not a look
+      in_block = false;
       continue;
     }
     const size_t eq = line.find('=');
