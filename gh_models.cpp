@@ -469,7 +469,9 @@ Bytes BuildGh5Skin(Span g, size_t s0, const Bytes& matblock, uint32_t nmats, uin
     const size_t boff = aoff + m.a.size() + 0x20;
     AppendBytes(scene, Bytes(bbox.rbegin(), bbox.rend()));
     AppendBytes(scene, m.b);
-    const size_t coff = Align(boff + m.b.size() + 0x20, 0x1000);
+    // The first mesh's third stream leaves room for 4 cloth control nodes (Gh5SkinToWor's extra nodes shift the
+    // scene up to it; the boundary's own padding was too short for 3, GHWoRRecomp's local_docs/93).
+    const size_t coff = Align(boff + m.b.size() + 0x20 + (i == 0 ? 0x180 : 0), 0x1000);
     pad_to(coff, 0xEE);
     for (int k = 0; k < 4; ++k) AppendBE32(scene, 0xCAFEBAB4);
     for (int k = 0; k < 4; ++k) AppendBE32(scene, m.counts[k]);

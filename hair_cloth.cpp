@@ -54,14 +54,29 @@ V3 Transform(V3 p, const Mat4& m) {
           p.x * m.m[0][2] + p.y * m.m[1][2] + p.z * m.m[2][2] + m.m[3][2]};
 }
 
-constexpr uint32_t kControlHair = 0x91E6C053;  // Control_Hair
+constexpr uint32_t kControlHair = 0x91E6C053;   // Control_Hair
+constexpr uint32_t kControlTorso = 0x6359EA27;  // Control_Torso
+constexpr uint32_t kControlLeg = 0x067184E3;    // Control_Leg
 constexpr double kSpacing = 0.025, kPinWithin = 0.03, kBlendReach = 0.10, kBlendFloor = 0.1, kRadius = 0.012;
-constexpr double kGravity = -6.0;
+constexpr double kGravity = -6.0, kClothPin = 0.4;
 constexpr double kDepth = 1.2, kSide = 0.10, kOver = 0.01, kUnder = 0.03, kReach = 0.05;
 const char* const kTorso[] = {"Bone_Chest",         "Bone_Collar_L", "Bone_Collar_R", "Bone_Neck",
                               "Bone_Stomach_Upper", "Bone_Bicep_L",  "Bone_Bicep_R"};
 const char* const kCollisionBones[] = {"Bone_Head",     "Bone_Neck",    "Bone_Chest",  "Bone_Collar_R",
                                        "Bone_Collar_L", "Bone_Bicep_R", "Bone_Bicep_L"};
+// Where a chain hangs from says what it is: the head's are hair; the torso's and the legs' are clothes (a coat, its
+// tails, a pendant); the jaw's (a beard) and the hands' stay rigid. The clothes' walls are on the torso's and the
+// legs' bones; their collision lists (cloth_coll_bones, 12 at most).
+const char* const kTorsoRoots[] = {"Bone_Chest", "Bone_Collar_L", "Bone_Collar_R", "Bone_Neck", "Bone_Stomach_Upper",
+                                   "Bone_Stomach_Lower", "Bone_Pelvis"};
+const char* const kLegRoots[] = {"Bone_Thigh_R", "Bone_Thigh_L", "Bone_Knee_R", "Bone_Knee_L"};
+const char* const kClothBody[] = {"Bone_Chest",         "Bone_Collar_L", "Bone_Collar_R", "Bone_Neck",
+                                  "Bone_Stomach_Upper", "Bone_Bicep_L",  "Bone_Bicep_R",  "Bone_Stomach_Lower",
+                                  "Bone_Pelvis",        "Bone_Thigh_R",  "Bone_Thigh_L",  "Bone_Knee_R",
+                                  "Bone_Knee_L"};
+const char* const kCollisionTorso[] = {"Bone_Chest",  "Bone_Stomach_Upper", "Bone_Stomach_Lower", "Bone_Pelvis",
+                                       "Bone_Thigh_R", "Bone_Thigh_L",      "Bone_Bicep_R",       "Bone_Bicep_L"};
+const char* const kCollisionLeg[] = {"Bone_Pelvis", "Bone_Thigh_R", "Bone_Thigh_L", "Bone_Knee_R", "Bone_Knee_L"};
 
 // A WoR skin's meshes as its CPU skinning stream holds them (wskin.meshes): per record (0x90) its material key
 // (+0x50), vertex count (+0x7C >> 16) and stream C (+0x68): groups of a 16-byte header (n, 4 bone-index bytes, n,
@@ -175,136 +190,75 @@ void PutM(Bytes& out, const Mat4& m) {
 
 const char* const kHairCollisionSkeleton = "cloth_coll_data_male";
 
-std::string HairCollisionBones() {
-  std::string s = "Control_Hair:";
-  for (size_t i = 0; i < std::size(kCollisionBones); ++i) {
-    if (i) s += ",";
-    s += kCollisionBones[i];
-  }
-  return s;
-}
-
-std::vector<uint8_t> HairControlNode() {
+std::vector<uint8_t> ClothControlNode(uint32_t control) {
   Bytes n(0x60, 0);
-  PutBE32(n, 4, kControlHair);
+  PutBE32(n, 4, control);
   PutBE32(n, 8, 0x20);
   PutBE32(n, 0x10, 0xFFFFFFFF);
   PutBE32(n, 0x14, 0xFFFFFFFF);
   return n;
 }
 
-HairCloth MakeHairCloth(std::span<const uint8_t> skin, const Skeleton& s) {
-  HairCloth result;
-  const std::vector<Mat4> worlds = Worlds(s);
-  std::unordered_map<uint32_t, int> idx;
-  for (int i = 0; i < s.count; ++i) idx.emplace(s.names[i], i);
-  const std::set<uint32_t>& acc_names = AccessoryBones();
-  std::vector<bool> acc(s.count, false);
-  for (int i = 0; i < s.count; ++i) acc[i] = acc_names.count(s.names[i]) != 0;
-  auto root = [&](int i) {
-    for (int guard = 0; i >= 0 && i < s.count && acc[i] && guard < 200; ++guard) {
-      auto it = idx.find(s.parents[i]);
-      i = it == idx.end() ? -1 : it->second;
-    }
-    return i;
+std::vector<uint8_t> HairControlNode() { return ClothControlNode(kControlHair); }
+
+namespace {
+
+// The pieces, in the file's order: what their chains hang from, their control (the skin's node and the
+// cloth_coll_bones' first list), the bones they collide with.
+enum class Kind { kHair, kTorso, kLeg };
+struct PieceKind {
+  Kind kind;
+  const char* name;
+  uint32_t control;
+  const char* control_name;
+  std::vector<const char*> collision;
+};
+const std::vector<PieceKind>& Pieces() {
+  static const std::vector<PieceKind> p = {
+      {Kind::kHair, "hair", kControlHair, "Control_Hair", {std::begin(kCollisionBones), std::end(kCollisionBones)}},
+      {Kind::kTorso, "torso", kControlTorso, "Control_Torso", {std::begin(kCollisionTorso), std::end(kCollisionTorso)}},
+      {Kind::kLeg, "leg", kControlLeg, "Control_Leg", {std::begin(kCollisionLeg), std::end(kCollisionLeg)}},
   };
-  const auto head_it = idx.find(Key("Bone_Head"));
-  if (head_it == idx.end()) Fail("the skeleton has no Bone_Head");
-  const int head = head_it->second;
-  std::vector<bool> hair_acc(s.count, false);
-  for (int i = 0; i < s.count; ++i) hair_acc[i] = acc[i] && root(i) == head;
-  std::set<int> torso;
-  for (const char* n : kTorso) {
-    auto it = idx.find(Key(n));
-    if (it != idx.end()) torso.insert(it->second);
-  }
+  return p;
+}
 
-  const std::vector<SkinMesh> meshes = ReadMeshes(skin);
-  std::vector<HairVertex> verts;
-  std::vector<V3> skull;
-  std::vector<std::pair<int, std::vector<V3>>> body_sets;  // the torso's own vertices by main bone, in first-seen order
-  for (const SkinMesh& m : meshes) {
-    for (uint32_t v = 0; v < m.vcount; ++v) {
-      double a = 0;
-      std::vector<std::pair<int, double>> body;
-      for (int k = 0; k < 3; ++k) {
-        const int b = m.bones[v][k];
-        const double w = m.weights[v][k];
-        if (w <= 0) continue;
-        if (b < s.count && hair_acc[b]) a += w;
-        const int bb = b < s.count && acc[b] ? root(b) : b;
-        auto it = std::find_if(body.begin(), body.end(), [&](const auto& x) { return x.first == bb; });
-        if (it == body.end()) {
-          body.emplace_back(bb, w);
-        } else {
-          it->second += w;
-        }
-      }
-      if (a > 0.05) {
-        verts.push_back({m.index, v, m.pos[v], a, body});
-      } else if (a == 0) {
-        auto hb = std::find_if(body.begin(), body.end(), [&](const auto& x) { return x.first == head; });
-        if (hb != body.end() && hb->second > 0.95) {
-          skull.push_back(m.pos[v]);
-        } else if (!body.empty()) {
-          auto main = body.begin();
-          for (auto it = body.begin(); it != body.end(); ++it) {
-            if (it->second > main->second) main = it;
-          }
-          if (torso.count(main->first)) {
-            auto set = std::find_if(body_sets.begin(), body_sets.end(),
-                                    [&](const auto& x) { return x.first == main->first; });
-            if (set == body_sets.end()) {
-              body_sets.emplace_back(main->first, std::vector<V3>{});
-              set = body_sets.end() - 1;
-            }
-            set->second.push_back(m.pos[v]);
-          }
-        }
-      }
+// One vertex of the skin: its weights on each chain (by the chain's root body bone) and its body bones (an
+// accessory bone counted as its chain's root), in the order its weights first name them.
+struct VertexInfo {
+  uint32_t mesh, vertex;
+  V3 pos;
+  std::vector<std::pair<int, double>> per_root, body;
+};
+
+double WeightOn(const std::vector<std::pair<int, double>>& list, int bone) {
+  for (const auto& [b, w] : list) {
+    if (b == bone) return w;
+  }
+  return 0.0;
+}
+
+void AddTo(std::vector<std::pair<int, double>>& list, int bone, double w) {
+  for (auto& [b, x] : list) {
+    if (b == bone) {
+      x += w;
+      return;
     }
   }
-  if (verts.empty()) {
-    result.report = "no vertex on the head's accessory chains";
-    return result;
-  }
-  if (skull.size() < 20) {
-    result.report = "the head's own vertices not found";
-    return result;
-  }
-  V3 centre;
-  for (const V3& p : skull) centre = centre + p;
-  centre = centre / double(skull.size());
-  std::vector<double> sd;
-  for (const V3& p : skull) sd.push_back(std::sqrt(Sq(p - centre)));
-  const double head_r = Percentile(sd, 80);
-  std::vector<double> scalp(verts.size());
-  for (size_t i = 0; i < verts.size(); ++i) scalp[i] = std::max(0.0, std::sqrt(Sq(verts[i].pos - centre)) - head_r);
+  list.emplace_back(bone, w);
+}
 
-  // Particles: the vertices thinned to one every kSpacing, the scalp's first (by whole centimetres, then in order).
-  std::vector<size_t> order(verts.size());
-  std::iota(order.begin(), order.end(), size_t(0));
-  std::stable_sort(order.begin(), order.end(),
-                   [&](size_t a, size_t b) { return int(scalp[a] * 100) < int(scalp[b] * 100); });
-  std::vector<size_t> chosen;
-  for (size_t i : order) {
-    bool keep = true;
-    for (size_t j : chosen) {
-      if (Sq(verts[i].pos - verts[j].pos) < kSpacing * kSpacing) {
-        keep = false;
-        break;
-      }
-    }
-    if (keep) chosen.push_back(i);
-  }
+// One piece's particles, pins, edges, walls and wrap, written as the file's simulation and wrap blocks (hair_clt.py's
+// _piece). `key` orders the scalp's (or the body's) particles first and picks a group's pin; `blend` is a vertex's
+// rigid share; `surface` puts a wall's inner face on the body's surface (hair) rather than at the particle's own
+// level (clothes). False when every particle is pinned (nothing would move).
+bool WritePiece(Bytes& out, std::string& report, const PieceKind& kind, const std::vector<HairVertex>& verts,
+                const std::vector<double>& key, const std::vector<double>& blend, std::vector<size_t> chosen,
+                std::vector<bool> pinned, const std::vector<Mat4>& worlds,
+                const std::vector<std::pair<int, std::vector<V3>>>& sets, const std::vector<SkinMesh>& meshes,
+                bool surface) {
   const size_t k = chosen.size();
-  if (k > 0xFFFF) Fail("too many hair particles");
   std::vector<V3> Q(k);
   for (size_t i = 0; i < k; ++i) Q[i] = verts[chosen[i]].pos;
-  std::vector<bool> pinned(k);
-  for (size_t i = 0; i < k; ++i) {
-    pinned[i] = scalp[chosen[i]] < kPinWithin && verts[chosen[i]].pos.y > centre.y - 0.05;
-  }
   // Edges: neighbours within 1.9 spacings, at most 8 a particle (the nearest).
   std::vector<std::vector<double>> D(k, std::vector<double>(k));
   for (size_t i = 0; i < k; ++i)
@@ -323,7 +277,7 @@ HairCloth MakeHairCloth(std::span<const uint8_t> skin, const Skeleton& s) {
     adj[a].push_back(b);
     adj[b].push_back(a);
   }
-  // Every group joined by edges holds a pin (its particle nearest the scalp pinned otherwise).
+  // Every group joined by edges holds a pin (its lowest key's particle pinned otherwise).
   std::vector<bool> seen(k, false);
   for (size_t start = 0; start < k; ++start) {
     if (seen[start]) continue;
@@ -344,16 +298,13 @@ HairCloth MakeHairCloth(std::span<const uint8_t> skin, const Skeleton& s) {
     if (std::none_of(comp.begin(), comp.end(), [&](size_t x) { return bool(pinned[x]); })) {
       size_t best = comp[0];
       for (size_t x : comp) {
-        const double a = scalp[chosen[x]], b = scalp[chosen[best]];
+        const double a = key[chosen[x]], b = key[chosen[best]];
         if (a < b || (a == b && x < best)) best = x;
       }
       pinned[best] = true;
     }
   }
-  if (std::all_of(pinned.begin(), pinned.end(), [](bool b) { return b; })) {
-    result.report = "every particle on the scalp: nothing would move";
-    return result;
-  }
+  if (std::all_of(pinned.begin(), pinned.end(), [](bool b) { return b; })) return false;
   // Inverse masses: a ladder from the pins.
   std::vector<int> hops(k, -1);
   std::deque<size_t> dq;
@@ -373,13 +324,7 @@ HairCloth MakeHairCloth(std::span<const uint8_t> skin, const Skeleton& s) {
       }
     }
   }
-  // The walls: a box a free particle on the body bone of its nearest body vertex (the torso's sets with 20 vertices
-  // at least, then the head's).
-  std::vector<std::pair<int, std::vector<V3>>> sets;
-  for (auto& set : body_sets) {
-    if (set.second.size() >= 20) sets.push_back(set);
-  }
-  sets.emplace_back(head, skull);
+  // The walls: a box a free particle on the body bone of its nearest body vertex.
   std::vector<Box> boxes;
   std::vector<uint32_t> inbox(k, 0xFFFFFFFF);
   std::vector<std::pair<Mat4, std::vector<V3>>> local(sets.size());  // per set: the bone's inverse, its vertices in it
@@ -415,18 +360,20 @@ HairCloth MakeHairCloth(std::span<const uint8_t> skin, const Skeleton& s) {
     V3 n = p - c;
     n = n / std::max(std::sqrt(Sq(n)), 1e-9);
     double o = Dot(p, n) - 0.002;
-    bool any = false;
-    double top = -std::numeric_limits<double>::infinity();
-    for (const V3& b : B) {
-      const V3 r = b - p;
-      const double along = Dot(r, n);
-      const V3 lat = r - n * along;
-      if (Sq(lat) < kUnder * kUnder && along <= kReach) {
-        any = true;
-        top = std::max(top, Dot(b, n));
+    if (surface) {
+      bool any = false;
+      double top = -std::numeric_limits<double>::infinity();
+      for (const V3& b : B) {
+        const V3 r = b - p;
+        const double along = Dot(r, n);
+        const V3 lat = r - n * along;
+        if (Sq(lat) < kUnder * kUnder && along <= kReach) {
+          any = true;
+          top = std::max(top, Dot(b, n));
+        }
       }
+      if (any) o = std::max(o, top + kOver);
     }
-    if (any) o = std::max(o, top + kOver);
     V3 u = Cross(n, std::fabs(n.z) < 0.9 ? V3{0, 0, 1} : V3{1, 0, 0});
     u = u / std::sqrt(Sq(u));
     const V3 w = Cross(u, n);
@@ -448,12 +395,8 @@ HairCloth MakeHairCloth(std::span<const uint8_t> skin, const Skeleton& s) {
     boxes.push_back(box);
   }
 
-  // The file (clt_write.build): its header, then the piece's simulation block and its wrap block.
-  Bytes out;
-  PutU(out, 1);
-  PutU(out, 0);
-  PutU(out, 0);
-  PutU(out, 0);
+  // The simulation block (clt_write.build), its offsets from the piece's start.
+  const size_t at = out.size();
   std::vector<size_t> pin_list;
   for (size_t i = 0; i < k; ++i) {
     if (pinned[i]) pin_list.push_back(i);
@@ -467,7 +410,7 @@ HairCloth MakeHairCloth(std::span<const uint8_t> skin, const Skeleton& s) {
   PutU(out, 0);
   PutU(out, 0);
   for (uint32_t v : {uint32_t(k), o_part, uint32_t(pin_list.size()), o_pin, uint32_t(ne), o_edge, uint32_t(ni), o_in,
-                     0u, o_out, size, kControlHair}) {
+                     0u, o_out, size, kind.control}) {
     PutU(out, v);
   }
   out.resize(out.size() + 12, 0);
@@ -494,8 +437,7 @@ HairCloth MakeHairCloth(std::span<const uint8_t> skin, const Skeleton& s) {
     PutU(out, 0xFFFFFFFF);
   }
   for (size_t i : pin_list) {
-    const HairVertex& hv = verts[chosen[i]];
-    std::vector<std::pair<int, double>> body = hv.body;
+    std::vector<std::pair<int, double>> body = verts[chosen[i]].body;
     std::stable_sort(body.begin(), body.end(), [](const auto& a, const auto& b) { return -a.second < -b.second; });
     if (body.size() > 3) body.resize(3);
     double tot = 0;
@@ -527,15 +469,16 @@ HairCloth MakeHairCloth(std::span<const uint8_t> skin, const Skeleton& s) {
     PutU(out, uint32_t(b.bone));
     out.resize(out.size() + 12, 0);
   }
-  if (out.size() - 0x10 != size) Fail("the cloth's simulation block came out the wrong size");
-  // The wrap: each hair vertex on its 3 nearest particles.
+  if (out.size() - at != size) Fail("a cloth piece's simulation block came out the wrong size");
+  // The wrap: each vertex on its 3 nearest particles.
   std::vector<std::vector<size_t>> by_mesh(meshes.size());
   for (size_t vi = 0; vi < verts.size(); ++vi) by_mesh[verts[vi].mesh].push_back(vi);
   const uint32_t recs_at = 0x20 + 0x10 * uint32_t(meshes.size());
   Bytes table, body;
-  size_t records = 0;
+  size_t wrapped_meshes = 0;
   for (const SkinMesh& m : meshes) {
     const std::vector<size_t>& list = by_mesh[m.index];
+    if (!list.empty()) ++wrapped_meshes;
     PutU(table, recs_at + uint32_t(body.size()));
     PutU(table, uint32_t(list.size()));
     PutU(table, m.material);
@@ -558,7 +501,7 @@ HairCloth MakeHairCloth(std::span<const uint8_t> skin, const Skeleton& s) {
       V3 mix;
       for (size_t j = 0; j < 3; ++j) mix = mix + Q[near[j]] * w[j];
       const V3 off = hv.pos - mix;
-      const double b = std::clamp(1.0 - scalp[vi] / kBlendReach, kBlendFloor, 1.0);
+      const double b = blend[vi];
       PutF(body, off.x);
       PutF(body, off.y);
       PutF(body, off.z);
@@ -573,17 +516,246 @@ HairCloth MakeHairCloth(std::span<const uint8_t> skin, const Skeleton& s) {
       PutF(body, off.x);
       PutF(body, off.y);
       PutF(body, off.z);
-      ++records;
     }
   }
   const uint32_t wsize = recs_at + uint32_t(body.size());
   for (uint32_t v : {0x20u, uint32_t(meshes.size()), 0xFFFFFFFFu, 0u, 0u, wsize, 0u, 0xDEADDEADu}) PutU(out, v);
   out.insert(out.end(), table.begin(), table.end());
   out.insert(out.end(), body.begin(), body.end());
+  report = std::string(kind.name) + ": " + std::to_string(verts.size()) + " vertices in " +
+           std::to_string(wrapped_meshes) + " meshes, " + std::to_string(k) + " particles (" +
+           std::to_string(pin_list.size()) + " pinned), " + std::to_string(ne) + " edges, " + std::to_string(ni) +
+           " walls";
+  return true;
+}
+
+}  // namespace
+
+HairCloth MakeHairCloth(std::span<const uint8_t> skin, const Skeleton& s, bool clothes) {
+  HairCloth result;
+  const std::vector<Mat4> worlds = Worlds(s);
+  std::unordered_map<uint32_t, int> idx;
+  for (int i = 0; i < s.count; ++i) idx.emplace(s.names[i], i);
+  auto bones_of = [&](const auto& names) {
+    std::set<int> out;
+    for (const char* n : names) {
+      auto it = idx.find(Key(n));
+      if (it != idx.end()) out.insert(it->second);
+    }
+    return out;
+  };
+  const std::set<uint32_t>& acc_names = AccessoryBones();
+  std::vector<bool> acc(s.count, false);
+  for (int i = 0; i < s.count; ++i) acc[i] = acc_names.count(s.names[i]) != 0;
+  auto root = [&](int i) {
+    for (int guard = 0; i >= 0 && i < s.count && acc[i] && guard < 200; ++guard) {
+      auto it = idx.find(s.parents[i]);
+      i = it == idx.end() ? -1 : it->second;
+    }
+    return i;
+  };
+  const auto head_it = idx.find(Key("Bone_Head"));
+  if (head_it == idx.end()) Fail("the skeleton has no Bone_Head");
+  const int head = head_it->second;
+  const std::set<int> torso_roots = bones_of(kTorsoRoots), leg_roots = bones_of(kLegRoots);
+  const std::set<int> torso = bones_of(kTorso), cloth_body_bones = bones_of(kClothBody);
+  std::vector<int> chain(s.count, -1);
+  for (int i = 0; i < s.count; ++i) {
+    if (acc[i]) chain[i] = root(i);
+  }
+
+  const std::vector<SkinMesh> meshes = ReadMeshes(skin);
+  std::vector<VertexInfo> vinfo;
+  for (const SkinMesh& m : meshes) {
+    for (uint32_t v = 0; v < m.vcount; ++v) {
+      VertexInfo vi{m.index, v, m.pos[v], {}, {}};
+      for (int k = 0; k < 3; ++k) {
+        const int b = m.bones[v][k];
+        const double w = m.weights[v][k];
+        if (w <= 0) continue;
+        const bool is_acc = b < s.count && acc[b];
+        if (is_acc) AddTo(vi.per_root, chain[b], w);
+        AddTo(vi.body, is_acc ? chain[b] : b, w);
+      }
+      vinfo.push_back(std::move(vi));
+    }
+  }
+  // The chains kept: the head's always; a torso's or a leg's with at least 30 vertices, a quarter of them at 0.5 or
+  // more on it (weaker ones are the body's own sway and stay rigid).
+  std::set<int> kept[3];
+  kept[0].insert(head);
+  if (clothes) {
+    for (int kind = 1; kind <= 2; ++kind) {
+      for (int r : kind == 1 ? torso_roots : leg_roots) {
+        size_t n = 0, strong = 0;
+        for (const VertexInfo& vi : vinfo) {
+          const double w = WeightOn(vi.per_root, r);
+          if (w > 0.05) {
+            ++n;
+            if (w >= 0.5) ++strong;
+          }
+        }
+        if (n >= 30 && double(strong) >= 0.25 * double(n)) kept[kind].insert(r);
+      }
+    }
+  }
+  std::set<int> kept_roots;
+  for (const auto& k : kept) kept_roots.insert(k.begin(), k.end());
+  // Each vertex's piece (the kind it has most weight on, over 0.05) and each mesh's (most of its vertices).
+  std::vector<std::pair<int, double>> vkind(vinfo.size(), {-1, 0.0});
+  for (size_t i = 0; i < vinfo.size(); ++i) {
+    double a = 0.05;
+    for (int kind = 0; kind < 3; ++kind) {
+      double w = 0;
+      for (int r : kept[kind]) w += WeightOn(vinfo[i].per_root, r);
+      if (w > a) {
+        vkind[i] = {kind, w};
+        a = w;
+      }
+    }
+  }
+  std::vector<int> mesh_kind(meshes.size(), -1);
+  for (const SkinMesh& m : meshes) {
+    size_t counts[3] = {0, 0, 0};
+    for (size_t i = 0; i < vinfo.size(); ++i) {
+      if (vinfo[i].mesh == m.index && vkind[i].first >= 0) ++counts[vkind[i].first];
+    }
+    if (counts[0] + counts[1] + counts[2] == 0) continue;
+    int best = 0;
+    for (int kind = 1; kind < 3; ++kind) {
+      if (counts[kind] > counts[best]) best = kind;
+    }
+    mesh_kind[m.index] = best;
+  }
+  // The body: vertices with no weight on a kept chain (the head's own; the torso's and the legs' by main bone).
+  std::vector<V3> skull;
+  std::vector<std::pair<int, std::vector<V3>>> hair_body, cloth_body;
+  auto add_set = [](std::vector<std::pair<int, std::vector<V3>>>& sets, int bone, V3 p) {
+    auto it = std::find_if(sets.begin(), sets.end(), [&](const auto& x) { return x.first == bone; });
+    if (it == sets.end()) {
+      sets.emplace_back(bone, std::vector<V3>{});
+      it = sets.end() - 1;
+    }
+    it->second.push_back(p);
+  };
+  for (const VertexInfo& vi : vinfo) {
+    if (vi.body.empty() ||
+        std::any_of(kept_roots.begin(), kept_roots.end(), [&](int r) { return WeightOn(vi.per_root, r) > 0; })) {
+      continue;
+    }
+    if (WeightOn(vi.body, head) > 0.95) {
+      skull.push_back(vi.pos);
+      continue;
+    }
+    auto main = vi.body.begin();
+    for (auto it = vi.body.begin(); it != vi.body.end(); ++it) {
+      if (it->second > main->second) main = it;
+    }
+    if (torso.count(main->first)) add_set(hair_body, main->first, vi.pos);
+    if (cloth_body_bones.count(main->first)) add_set(cloth_body, main->first, vi.pos);
+  }
+
+  Bytes out;
+  PutU(out, 0);  // the piece count, set at the end
+  PutU(out, 0);
+  PutU(out, 0);
+  PutU(out, 0);
+  std::vector<std::string> reports;
+  for (const PieceKind& kind : Pieces()) {
+    const int ki = int(kind.kind);
+    std::vector<HairVertex> verts;
+    for (size_t i = 0; i < vinfo.size(); ++i) {
+      if (vkind[i].first == ki && mesh_kind[vinfo[i].mesh] == ki) {
+        verts.push_back({vinfo[i].mesh, vinfo[i].vertex, vinfo[i].pos, vkind[i].second, vinfo[i].body});
+      }
+    }
+    if (verts.empty()) continue;
+    std::vector<double> key(verts.size()), blend(verts.size());
+    std::vector<std::pair<int, std::vector<V3>>> sets;
+    double centre_y = 0;
+    if (kind.kind == Kind::kHair) {
+      if (skull.size() < 20) {
+        reports.push_back("hair: the head's own vertices not found");
+        continue;
+      }
+      V3 centre;
+      for (const V3& p : skull) centre = centre + p;
+      centre = centre / double(skull.size());
+      centre_y = centre.y;
+      std::vector<double> sd;
+      for (const V3& p : skull) sd.push_back(std::sqrt(Sq(p - centre)));
+      const double head_r = Percentile(sd, 80);
+      for (size_t i = 0; i < verts.size(); ++i) {
+        key[i] = std::max(0.0, std::sqrt(Sq(verts[i].pos - centre)) - head_r);
+        blend[i] = std::clamp(1.0 - key[i] / kBlendReach, kBlendFloor, 1.0);
+      }
+      for (auto& set : hair_body) {
+        if (set.second.size() >= 20) sets.push_back(set);
+      }
+      sets.emplace_back(head, skull);
+    } else {
+      // Clothes: the vertices mostly on the body first; under 0.4 on the chain pinned; the blend the vertex's share
+      // on the body, 0.1 at least.
+      for (size_t i = 0; i < verts.size(); ++i) {
+        key[i] = verts[i].hair;
+        blend[i] = std::clamp(1.0 - key[i], kBlendFloor, 1.0);
+      }
+      for (auto& set : cloth_body) {
+        if (set.second.size() >= 20) sets.push_back(set);
+      }
+      if (sets.empty()) {
+        reports.push_back(std::string(kind.name) + ": no body vertices for its walls");
+        continue;
+      }
+    }
+    // Particles: the vertices thinned to one every kSpacing, by whole hundredths of the key, then in order.
+    std::vector<size_t> order(verts.size());
+    std::iota(order.begin(), order.end(), size_t(0));
+    std::stable_sort(order.begin(), order.end(),
+                     [&](size_t a, size_t b) { return int(key[a] * 100) < int(key[b] * 100); });
+    std::vector<size_t> chosen;
+    for (size_t i : order) {
+      bool keep = true;
+      for (size_t j : chosen) {
+        if (Sq(verts[i].pos - verts[j].pos) < kSpacing * kSpacing) {
+          keep = false;
+          break;
+        }
+      }
+      if (keep) chosen.push_back(i);
+    }
+    if (chosen.size() > 0xFFFF) {
+      reports.push_back(std::string(kind.name) + ": too many particles");
+      continue;
+    }
+    std::vector<bool> pinned(chosen.size());
+    for (size_t i = 0; i < chosen.size(); ++i) {
+      pinned[i] = kind.kind == Kind::kHair
+                      ? key[chosen[i]] < kPinWithin && verts[chosen[i]].pos.y > centre_y - 0.05
+                      : key[chosen[i]] < kClothPin;
+    }
+    std::string report;
+    if (!WritePiece(out, report, kind, verts, key, blend, chosen, pinned, worlds, sets, meshes,
+                    kind.kind == Kind::kHair)) {
+      reports.push_back(std::string(kind.name) + ": every particle pinned, nothing would move");
+      continue;
+    }
+    reports.push_back(report);
+    result.controls.push_back(kind.control);
+    if (!result.collision_bones.empty()) result.collision_bones += ";";
+    result.collision_bones += std::string(kind.control_name) + ":";
+    for (size_t i = 0; i < kind.collision.size(); ++i) {
+      if (i) result.collision_bones += ",";
+      result.collision_bones += kind.collision[i];
+    }
+  }
+  for (size_t i = 0; i < reports.size(); ++i) result.report += (i ? "; " : "") + reports[i];
+  if (result.controls.empty()) {
+    if (result.report.empty()) result.report = "no vertex on an accessory chain that moves";
+    return result;
+  }
+  PutBE32(out, 0, uint32_t(result.controls.size()));
   result.clt = std::move(out);
-  result.report = std::to_string(verts.size()) + " hair vertices, " + std::to_string(k) + " particles (" +
-                  std::to_string(pin_list.size()) + " pinned), " + std::to_string(ne) + " edges, " +
-                  std::to_string(ni) + " walls, " + std::to_string(records) + " wrapped";
   return result;
 }
 

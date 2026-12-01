@@ -30,6 +30,13 @@ games; `game::kCharacterImport`, needs `kHasModPacks`; a game without it needs n
   shoulders, chest or back); each hair vertex wrapped on its 3 nearest particles. The skin gets its Control_Hair
   node and the definitions `cloth`, `cloth_coll_skeleton`, `cloth_coll_bones` (GH Warriors of Rock reads them).
   No cloth when every particle is on the scalp (nothing would move: GH Van Halen's David Lee Roth 1).
+- Clothes too (`MakeHairCloth`'s `clothes`): the chains hanging from the torso (a pendant, a chain) and from the
+  legs (King Diamond's coat) become the cloth's Control_Torso and Control_Leg pieces when they carry clothes (30
+  vertices at least, a quarter of them at 0.5 or more on the chain; weaker ones are the body's own sway and stay
+  rigid). Pinned where the vertex is mostly on the body, its blend its share on the body, its walls at its own
+  level (clothes do not lie in the body at bind). A mesh moves with one piece; the skin gets a node a piece and the
+  definitions a collision list a piece. The first mesh's third stream leaves room for 4 nodes (King Diamond's 3
+  did not fit before the 4 KB boundary).
 - `thirdparty/stb/stb_image_write.h` (v1.16) for its deflate compressor. Texts in the five languages.
 
 ## 3.39.0

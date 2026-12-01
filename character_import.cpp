@@ -533,12 +533,19 @@ ImportResult ImportWt(const WtGame& game, const SourceFiles& files, const std::f
       const std::vector<uint8_t> gh5_skin = gh::WtSkinToGh5(skin->second, gh::Key(base));
       std::vector<uint8_t> wor_skin = gh::Gh5SkinToWor(gh5_skin);
       const Skeletons built = BuildSkeletons(refs, like, skel);
-      // Its hair: a cloth from the head's accessory chains; the skin gets its Control_Hair node only with one (the
-      // node changes no mesh or vertex).
+      // Its hair and clothes: a cloth from its accessory chains; the skin gets a control node a piece only with one
+      // (the nodes change no mesh or vertex).
       gh::HairCloth hair;
       if (game.hair) {
         hair = gh::MakeHairCloth(wor_skin, gh::ReadSkeleton(built.guitar));
-        if (!hair.clt.empty()) wor_skin = gh::Gh5SkinToWor(gh5_skin, gh::HairControlNode());
+        if (!hair.clt.empty()) {
+          std::vector<uint8_t> nodes;
+          for (uint32_t control : hair.controls) {
+            const std::vector<uint8_t> node = gh::ClothControlNode(control);
+            nodes.insert(nodes.end(), node.begin(), node.end());
+          }
+          wor_skin = gh::Gh5SkinToWor(gh5_skin, nodes);
+        }
       }
       const std::string mesh = "models\\" + prefix + "\\" + look.who + "\\" + base;
       const std::string rocker = "skeletons\\" + prefix + "_Rocker_" + base,
@@ -562,7 +569,7 @@ ImportResult ImportWt(const WtGame& game, const SourceFiles& files, const std::f
       if (!hair.clt.empty()) {
         fields.insert(fields.end(), {{"cloth", mesh},
                                      {"cloth_coll_skeleton", gh::kHairCollisionSkeleton},
-                                     {"cloth_coll_bones", gh::HairCollisionBones()}});
+                                     {"cloth_coll_bones", hair.collision_bones}});
         ++result.with_hair;
       }
       fields.insert(fields.end(),
