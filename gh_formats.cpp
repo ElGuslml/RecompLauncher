@@ -130,7 +130,10 @@ std::vector<uint8_t> Unwrap(std::span<const uint8_t> data) {
     const size_t size = BE32(data, 4);
     std::vector<uint8_t> out;
     out.reserve(size);
-    uint8_t window[4096] = {};
+    // The window starts filled with spaces, as the game's own LZSS decoder fills it (Okumura's LZSS): a reference into
+    // it before 4078 bytes are written reads 0x20.
+    uint8_t window[4096];
+    std::memset(window, 0x20, sizeof(window));
     size_t r = 4096 - 18, i = 8;
     uint32_t flags = 0;
     while (out.size() < size && i < data.size()) {
