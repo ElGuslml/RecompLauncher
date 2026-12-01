@@ -22,11 +22,12 @@ games; `game::kCharacterImport`, needs `kHasModPacks`; a game without it needs n
   over the characters when there are two.
 - A converted skeleton keeps the source game's parent for its accessory bones (Bone_ACC_*): GH Metallica's and
   GH Van Halen's hair hangs from the head (it hung from the WoR body's pelvis and followed the hips).
-- `hair_cloth`: GH Metallica's looks get moving hair, a WoR cloth file (.clt) made from each one's own skin and
+- `hair_cloth`: GH Metallica's and GH Van Halen's looks get moving hair, a WoR cloth file (.clt) made from each one's own skin and
   skeleton: particles from the vertices on the head's accessory chains every 2.5 cm, pinned on the scalp; edges
   to their neighbours; a wall box a free particle on the body's surface under it (the hair never goes into the
   shoulders, chest or back); each hair vertex wrapped on its 3 nearest particles. The skin gets its Control_Hair
   node and the definitions `cloth`, `cloth_coll_skeleton`, `cloth_coll_bones` (GH Warriors of Rock reads them).
+  No cloth when every particle is on the scalp (nothing would move: GH Van Halen's David Lee Roth 1).
 - `thirdparty/stb/stb_image_write.h` (v1.16) for its deflate compressor. Texts in the five languages.
 
 ## 3.39.0

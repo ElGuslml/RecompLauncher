@@ -350,6 +350,10 @@ HairCloth MakeHairCloth(std::span<const uint8_t> skin, const Skeleton& s) {
       pinned[best] = true;
     }
   }
+  if (std::all_of(pinned.begin(), pinned.end(), [](bool b) { return b; })) {
+    result.report = "every particle on the scalp: nothing would move";
+    return result;
+  }
   // Inverse masses: a ladder from the pins.
   std::vector<int> hops(k, -1);
   std::deque<size_t> dq;

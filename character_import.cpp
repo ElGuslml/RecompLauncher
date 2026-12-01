@@ -486,7 +486,7 @@ struct WtGame {
   bool hair;
 };
 constexpr WtGame kGhm{"ghm", "GH Metallica", "GHM", kGhmLooks, true};
-constexpr WtGame kGhvh{"ghvh", "GH Van Halen", "GHVH", kGhvhLooks, false};
+constexpr WtGame kGhvh{"ghvh", "GH Van Halen", "GHVH", kGhvhLooks, true};
 constexpr const char* kWtParts = "DATA/PAK/CAS/cas_full_parts.pak.xen";
 constexpr const char* kWtSkeletons = "DATA/COMPRESSED/PAK/global_rag_skel.pak.xen";
 
