@@ -40,6 +40,7 @@ std::map<uint32_t, std::array<double, 3>> BindPositions(const Skeleton& s);
 std::set<uint32_t> InstrumentBones(std::span<const uint8_t> guitar, std::span<const uint8_t> drummer);
 // A WoR skeleton for another game's character: the reference's (WoR's own skeleton of a character) names, parents
 // and the bones the character lacks or `from_ref` names; every other bone where the character has it in the world.
+// An accessory bone (Bone_ACC_*) the character has keeps the character's own parent.
 std::vector<uint8_t> BuildSkeleton(const Skeleton& character, std::span<const uint8_t> reference,
                                    const std::set<uint32_t>& from_ref);
 

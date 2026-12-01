@@ -20,6 +20,8 @@ games; `game::kCharacterImport`, needs `kHasModPacks`; a game without it needs n
   Tour-era skin through the GH5 layout) and GH Van Halen (8 looks, the same World Tour-era reader: stream A's first UV
   set after the colour and the format's fourth word, GH5's SkinShaderEnvMap_Mask_VertexColor list); a title per game
   over the characters when there are two.
+- A converted skeleton keeps the source game's parent for its accessory bones (Bone_ACC_*): GH Metallica's and
+  GH Van Halen's hair hangs from the head (it hung from the WoR body's pelvis and followed the hips).
 - `thirdparty/stb/stb_image_write.h` (v1.16) for its deflate compressor. Texts in the five languages.
 
 ## 3.39.0

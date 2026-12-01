@@ -677,6 +677,20 @@ std::set<uint32_t> InstrumentBones(Span guitar, Span drummer) {
   return out;
 }
 
+// WoR's 17 accessory bones (Bone_ACC_Head_01..09, _Torso_01..04, _Legs_01..04): the games of WoR's family hang
+// their hair, coats and straps from them, each character's chains from its own bones (World Tour-era: the head, the
+// jaw, the chest, a palm, a thigh), while many WoR skeletons park them all under the pelvis.
+const std::set<uint32_t>& AccessoryBones() {
+  static const std::set<uint32_t> keys = [] {
+    std::set<uint32_t> k;
+    for (int i = 1; i <= 9; ++i) k.insert(Key("Bone_ACC_Head_0" + std::to_string(i)));
+    for (int i = 1; i <= 4; ++i) k.insert(Key("Bone_ACC_Torso_0" + std::to_string(i)));
+    for (int i = 1; i <= 4; ++i) k.insert(Key("Bone_ACC_Legs_0" + std::to_string(i)));
+    return k;
+  }();
+  return keys;
+}
+
 std::vector<uint8_t> BuildSkeleton(const Skeleton& gh3, Span reference, const std::set<uint32_t>& from_ref) {
   const Skeleton ref = ReadSkeleton(reference);
   const std::vector<Mat4> gw = Worlds(gh3);
@@ -686,7 +700,19 @@ std::vector<uint8_t> BuildSkeleton(const Skeleton& gh3, Span reference, const st
   Bytes out(reference.begin(), reference.end());
   for (int i = 0; i < n; ++i) {
     const uint32_t name = ref.names[i];
-    auto pit = ridx.find(ref.parents[i]);
+    uint32_t parent_name = ref.parents[i];
+    // An accessory bone the character has keeps the character's parent (its hair follows its head, not the
+    // reference's pelvis), where that parent comes before it in the reference's order.
+    if (auto git = gidx.find(name); git != gidx.end() && AccessoryBones().count(name)) {
+      const uint32_t own = gh3.parents[git->second];
+      auto oit = ridx.find(own);
+      if (own != parent_name && oit != ridx.end() && oit->second < i) {
+        parent_name = own;
+        if (ref.offsets[1] + 4 * size_t(i) + 4 > out.size()) Fail("a skeleton past the file's end");
+        PutBE32(out, ref.offsets[1] + 4 * size_t(i), own);
+      }
+    }
+    auto pit = ridx.find(parent_name);
     int p = pit == ridx.end() ? -1 : pit->second;
     if (p == i) p = -1;
     if (p > i) Fail("a bone before its parent");
