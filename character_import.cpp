@@ -141,8 +141,6 @@ constexpr Gh3Guest kGuests[] = {
     {"Satan", "Lou", "Lou", 1, "GH3_Guitarist_Satan"},
     {"Satan_2", "Lou", "Lou", 2, "GH3_Guitarist_Satan"},
 };
-// Johnny's outfit 1 waits for its two templates (DD4D7730, D7C965AE) to be mapped.
-const std::set<std::string> kSkip = {"johnny_1", "johnny_1_color2", "johnny_1_color3", "johnny_1_color4"};
 
 // The drum sticks' bones: Bone_Guitar_Body (left), Bone_Guitar_Fret_Pos (right).
 constexpr uint32_t kStickLeft = 0x3BB7EE74, kStickRight = 0x00D7DF90;
@@ -167,7 +165,6 @@ std::vector<Job> Gh3Jobs(const SourceFiles& files) {
       for (int colour = 1; colour <= 4; ++colour) {
         const std::string stem =
             std::string(c.who) + "_" + std::to_string(outfit) + (colour == 1 ? "" : "_color" + std::to_string(colour));
-        if (kSkip.count(Lower(stem))) continue;
         const std::string pak = kPakDir + stem + ".pak.xen";
         if (files.Exists(pak)) jobs.push_back({pak, c.who, c.name, skeleton, c.twin, c.female, outfit, colour});
       }

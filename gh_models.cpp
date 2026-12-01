@@ -188,18 +188,22 @@ Gh3Skin ReadGh3Skin(Span g) {
 struct Gh3Template {
   uint32_t key;
   std::vector<int> keep;  // GH III's float4 parameters kept, in WoR's order
-  bool block;             // a 16-byte block of zeros before them in WoR
 };
-// GH III's "standard" templates lose parameters 0, 4, 5 and the last two: 852105C8's known 7 and exactly WoR's own
-// counts for 96A8D9B5 / 9C2D3C81 (10) and F650E1A3 (8). Not yet: DD4D7730 / D7C965AE (Johnny's outfit 1).
+// The template's key is the QBKey of its name in FXFILES/MaterialLibrary (both games). GH III's "standard" templates
+// lose parameters 0, 4, 5 and the last two: SkinShader's known 7 and exactly WoR's own counts for 96A8D9B5 / 9C2D3C81
+// (10) and F650E1A3 (8). SkinShader_Pass2 and SkinShader_Pass1_Pass2 (Johnny's outfit 1; no WoR, GH5 or Band Hero
+// skin uses them) are SkinShader with one or two more passes: the same parameters, a texture more and a texture matrix
+// each.
 const std::vector<Gh3Template>& Gh3Templates() {
   static const std::vector<Gh3Template> t = {
-      {0x852105C8, {1, 2, 3, 6, 7, 8, 9}, false},
-      {0xACD09A98, {1, 2, 3, 6, 7, 8, 9}, false},
-      {0x6F3F03F3, {0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12}, true},
-      {0x96A8D9B5, {1, 2, 3, 6, 7, 8, 9, 10, 11, 12}, false},
-      {0x9C2D3C81, {1, 2, 3, 6, 7, 8, 9, 10, 11, 12}, false},
-      {0xF650E1A3, {1, 2, 3, 6, 7, 8, 9, 10}, false},
+      {0x852105C8, {1, 2, 3, 6, 7, 8, 9}},                    // SkinShader
+      {0xACD09A98, {1, 2, 3, 6, 7, 8, 9}},                    // SkinShader_VertexColor
+      {0x6F3F03F3, {0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12}},  // HairShader
+      {0x96A8D9B5, {1, 2, 3, 6, 7, 8, 9, 10, 11, 12}},
+      {0x9C2D3C81, {1, 2, 3, 6, 7, 8, 9, 10, 11, 12}},
+      {0xF650E1A3, {1, 2, 3, 6, 7, 8, 9, 10}},
+      {0xD7C965AE, {1, 2, 3, 6, 7, 8, 9}},                    // SkinShader_Pass2
+      {0xDD4D7730, {1, 2, 3, 6, 7, 8, 9}},                    // SkinShader_Pass1_Pass2
   };
   return t;
 }
@@ -217,8 +221,12 @@ Bytes ConvertGh3Material(Span g, const Gh3Material& m) {
   PutBE32(out, 0x04, Key("gh3_material_" + Hex8(m.name)));  // the second key: our own
   if (h + 0x60 > g.size()) Fail("a material past the file's end");
   std::memcpy(out.data() + 0x70, g.data() + h, 0x60);
-  const uint32_t has_block = tmpl->block ? 1 : 0;
-  if (has_block) out.resize(out.size() + 16, 0);
+  // The float4 rows before the parameters (GH III: their count at +0xA8, their place at +0xAC; WoR: +0x78, 0xD0): the
+  // texture matrices (two rows each) or HairShader's one row, as they are.
+  const uint32_t has_block = W(g, h + 0x8);
+  const size_t block_at = a + W(g, h + 0xC);
+  if (has_block > 16 || block_at + 16 * size_t(has_block) > g.size()) Fail("a material's rows not understood");
+  out.insert(out.end(), g.begin() + block_at, g.begin() + block_at + 16 * has_block);
   for (int i : tmpl->keep) {
     if (poff + 16 * size_t(i) + 16 > g.size()) Fail("a material's parameter past the file's end");
     out.insert(out.end(), g.begin() + poff + 16 * i, g.begin() + poff + 16 * i + 16);
