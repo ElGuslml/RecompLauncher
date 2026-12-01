@@ -42,7 +42,14 @@ games; `game::kCharacterImport`, needs `kHasModPacks`; a game without it needs n
   WoR's instrument shaders multiply by them; a chrome record's two UV sets; `WtInstrumentTex`: each painted
   1_5_5_5 diffuse read with alpha 1, as all of WoR's), with `[instrument]` (a part: its array, id, mesh, a body's
   parts, a bridge's string placement) and `[instrument_preset]` (a whole instrument) definitions, and its looks
-  play the Red Frankenstrat and the Blue Bass (`guitar=` / `bass=`); the Characters page reads only the `[character]` blocks as looks. The tables of parts and presets
+  play the Red Frankenstrat and the Blue Bass (`guitar=` / `bass=`); the Characters page reads only the `[character]` blocks as looks. Its 28 songs with a band as `[song]` blocks (title and artist keys, the members,
+  Eddie's guitar in each: `kGhvhSongs`), read by the game's auto-assignment of characters to their songs; each
+  GH Metallica and GH Van Halen look says which band it belongs to (`look=` 1, 2 or zombie: the game's own, its
+  alternate, its zombie band), so the game can give a song the band in another look. Under GH Van Halen's row, a row
+  of values "Band in its songs" (`SourceGameInfo::band_cvar`, `imported_band_look_ghvh`): Off, the players' own
+  characters (the default), Normal or Young (its alternate band), as Settings' rows (A, then left and right; the
+  arrows with the mouse; `ui::ArrowButton`, moved from page_settings.cpp), in the five languages, with a paragraph
+  in the help (Y). The tables of parts and presets
   (`kGhvhParts`, `kGhvhPresets`) are names and numbers of the game's own scripts; the models come from the
   player's copy.
 - `thirdparty/stb/stb_image_write.h` (v1.16) for its deflate compressor. Texts in the five languages.

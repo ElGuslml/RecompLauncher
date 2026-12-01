@@ -550,8 +550,12 @@ std::vector<App::Hint> App::PageHints() const {
           return {{HintKey::kA, t_.hint_select}, {HintKey::kY, t_.more_info}, {HintKey::kB, t_.hint_back}};
       }
     case Page::kModsCharacters:
-      // A game's buttons, a game or a character (A opens it, X switches all of it), a look (A switches it).
+      // A game's buttons, a game or a character (A opens it, X switches all of it), a look (A switches it), a game's
+      // songs' band (A changes it; then left and right step it, A ends).
+      if (AnyRowEditing()) return {{HintKey::kArrows, t_.hint_change}, {HintKey::kA, t_.hint_done}};
       switch (characters_focus_kind_) {
+        case 4:
+          return {{HintKey::kA, t_.hint_edit}, {HintKey::kY, t_.more_info}, {HintKey::kB, t_.hint_back}};
         case 1:
           return {{HintKey::kA, t_.characters_hint_open}, {HintKey::kX, t_.characters_hint_all},
                   {HintKey::kY, t_.more_info}, {HintKey::kB, t_.hint_back}};

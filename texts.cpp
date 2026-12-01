@@ -886,6 +886,12 @@ const Texts kEnglish = {
     .characters_help_sources = "Import uses its recomp's files when you have it installed; Choose… takes its disc image (.iso) or the default.xex of the game's folder.",
     .characters_help_switches = "Each look has its switch; a character's turns all its looks on or off (X). A look that is off is not in the game.",
     .characters_help_save = "If your rocker is a look you switch off or delete, the game gives you a default rocker; your save is not damaged.",
+    .characters_band = "Band in its songs",
+    .characters_band_hint = "In Quickplay+, its songs played by the band that played them (your part too).",
+    .characters_band_off = "Off",
+    .characters_band_normal = "Normal",
+    .characters_band_young = "Young",
+    .characters_help_band = "Band in its songs: in Quickplay+, a song of that game is played by its band in every part, yours too, in its normal or its young looks, with the guitar it played there; your own characters come back after the song (nothing is saved). Off: your own characters.",
 };
 
 const Texts kGerman = {
@@ -1765,6 +1771,12 @@ const Texts kGerman = {
     .characters_help_sources = "Importieren nutzt die Dateien seines Recomps, wenn er installiert ist; Auswählen… nimmt sein Disc-Image (.iso) oder die default.xex im Ordner des Spiels.",
     .characters_help_switches = "Jeder Look hat seinen Schalter; der einer Figur schaltet alle ihre Looks ein oder aus (X). Ein ausgeschalteter Look ist nicht im Spiel.",
     .characters_help_save = "Ist dein Rocker ein Look, den du ausschaltest oder löschst, gibt dir das Spiel einen Standard-Rocker; dein Spielstand wird nicht beschädigt.",
+    .characters_band = "Band in ihren Songs",
+    .characters_band_hint = "In Quickplay+ spielt ihre Band ihre Songs (auch deinen Part).",
+    .characters_band_off = "Aus",
+    .characters_band_normal = "Normal",
+    .characters_band_young = "Jung",
+    .characters_help_band = "Band in ihren Songs: In Quickplay+ spielt ein Song dieses Spiels mit seiner Band in jedem Part, auch deinem, in ihren normalen oder jungen Looks, mit der Gitarre, die sie dort spielte; danach kommen deine eigenen Figuren zurück (nichts wird gespeichert). Aus: deine eigenen Figuren.",
 };
 
 const Texts kFrench = {
@@ -2644,6 +2656,12 @@ const Texts kFrench = {
     .characters_help_sources = "Importer utilise les fichiers de son recomp s'il est installé ; Choisir… prend son image disque (.iso) ou le default.xex du dossier du jeu.",
     .characters_help_switches = "Chaque look a son interrupteur ; celui d'un personnage active ou désactive tous ses looks (X). Un look désactivé n'est pas dans le jeu.",
     .characters_help_save = "Si ton rockeur est un look que tu désactives ou supprimes, le jeu te donne un rockeur par défaut ; ta sauvegarde n'est pas endommagée.",
+    .characters_band = "Groupe dans ses chansons",
+    .characters_band_hint = "En Quickplay+, ses chansons jouées par le groupe qui les jouait (ta partie aussi).",
+    .characters_band_off = "Désactivé",
+    .characters_band_normal = "Normal",
+    .characters_band_young = "Jeune",
+    .characters_help_band = "Groupe dans ses chansons : en Quickplay+, une chanson de ce jeu est jouée par son groupe à chaque partie, la tienne aussi, avec ses looks normaux ou jeunes et la guitare qu'il y jouait ; tes propres personnages reviennent après la chanson (rien n'est sauvegardé). Désactivé : tes propres personnages.",
 };
 
 const Texts kSpanish = {
@@ -3522,6 +3540,12 @@ const Texts kSpanish = {
     .characters_help_sources = "Importar usa los archivos de su recomp si lo tienes instalado; Elegir… toma su imagen de disco (.iso) o el default.xex de la carpeta del juego.",
     .characters_help_switches = "Cada variante tiene su interruptor; el de un personaje enciende o apaga todas sus variantes (X). Una variante apagada no aparece en el juego.",
     .characters_help_save = "Si tu rockero es una variante que apagas o borras, el juego te da un rockero por defecto; tu partida no se daña.",
+    .characters_band = "Banda en sus canciones",
+    .characters_band_hint = "En Partida rápida+, sus canciones las toca la banda que las tocó (también tu puesto).",
+    .characters_band_off = "Desactivar",
+    .characters_band_normal = "Normal",
+    .characters_band_young = "Joven",
+    .characters_help_band = "Banda en sus canciones: en Partida rápida+, una canción de ese juego la toca su banda en todos los puestos, también el tuyo, con sus variantes normales o jóvenes y la guitarra que tocaba en ella; tus propios personajes vuelven al acabar la canción (no se guarda nada). Desactivar: tus propios personajes.",
 };
 
 const Texts kItalian = {
@@ -4400,6 +4424,12 @@ const Texts kItalian = {
     .characters_help_sources = "Importa usa i file del suo recomp se è installato; Scegli… prende la sua immagine disco (.iso) o il default.xex della cartella del gioco.",
     .characters_help_switches = "Ogni look ha il suo interruttore; quello di un personaggio attiva o disattiva tutti i suoi look (X). Un look disattivato non è nel gioco.",
     .characters_help_save = "Se il tuo rocker è un look che disattivi o elimini, il gioco ti dà un rocker predefinito; il tuo salvataggio non si danneggia.",
+    .characters_band = "Band nelle sue canzoni",
+    .characters_band_hint = "In Quickplay+, le sue canzoni suonate dalla band che le suonava (anche la tua parte).",
+    .characters_band_off = "Disattivato",
+    .characters_band_normal = "Normale",
+    .characters_band_young = "Giovane",
+    .characters_help_band = "Band nelle sue canzoni: in Quickplay+, una canzone di quel gioco è suonata dalla sua band in ogni parte, anche la tua, con i suoi look normali o giovani e la chitarra che suonava lì; i tuoi personaggi tornano dopo la canzone (non si salva nulla). Disattivato: i tuoi personaggi.",
 };
 
 // Every member is a string (or an array of them): a text a language lacks falls back to English.

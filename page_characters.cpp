@@ -4,8 +4,9 @@
 // default.xex, Import from the files found, Delete, and the switch for all its looks), folded at first (Gustavo,
 // 2026-12-01: the cards above the list left it too little room). Opened (A), a game shows its characters, each a row
 // with its looks' count and a switch for all of them, opened to a row for each look with its own switch. The looks
-// switched off are written to the options file (imported_characters_off) and left out by the game. The note at the
-// foot is page_settings.cpp's.
+// switched off are written to the options file (imported_characters_off) and left out by the game. A game whose songs
+// have a band (SourceGameInfo::band_cvar: GH Van Halen's) has a row of values under its own, folded or not: Off (the
+// players' own characters) or the band's look in its songs. The note at the foot is page_settings.cpp's.
 
 #include <windows.h>
 
@@ -15,7 +16,9 @@
 #include <cwchar>
 #include <cwctype>
 #include <map>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <SDL3/SDL_dialog.h>
@@ -325,6 +328,7 @@ void App::CharactersCategory(const ImRect& rect) {
   std::optional<size_t> pack_to_switch_on;
   std::vector<std::string> looks_changed;
   bool looks_on = false;
+  std::optional<std::pair<std::string, std::string>> band_changed;  // a game's band: its cvar, its new value
 
   ImRect area(ImVec2(x, rect.Min.y + Px(12.0f)), ImVec2(right + Px(16.0f), rect.Max.y));
   BeginScroll("##characters", area);
@@ -523,6 +527,75 @@ void App::CharactersCategory(const ImRect& rect) {
     }
     row_y = header.Max.y;
 
+    // Its songs' band (SourceGameInfo::band_cvar; GHWoRRecomp's local_docs/94 section 9), once its characters are
+    // imported: a row of values under the game's, whether folded or not: Off (the players' own characters) or the
+    // band's looks. As Settings' rows: A starts changing it, left and right step it, A or B ends; the arrows with the
+    // mouse.
+    if (imported && info.band_cvar && !info.band_looks.empty()) {
+      const int count = int(info.band_looks.size());
+      int index = 0;
+      if (auto it = settings_.o.band_looks.find(info.band_cvar); it != settings_.o.band_looks.end()) {
+        for (int i = 0; i < count; ++i) {
+          if (it->second == info.band_looks[size_t(i)]) index = i;
+        }
+      }
+      ImRect band_row(ImVec2(origin.x + indent, row_y), ImVec2(origin.x + width, row_y + Px(64.0f)));
+      ImGui::SetNextItemAllowOverlap();
+      ItemState state = Item("##band", band_row, !importing);
+      const ImGuiID band_id = ImGui::GetItemID();
+      if (!importing) ids.push_back({band_id, band_id});
+      const bool editing = RowEditing(band_id);
+      int step = importing ? 0 : EditingStep(band_id);
+      if (state.pressed && PressedByNav()) SetRowEditing(editing ? 0 : band_id);
+      if (state.focused) {
+        FocusRow(band_row, 12.0f);
+        characters_focus_kind_ = 4;
+      } else {
+        if (state.hovered) FillRect(band_row, Fade(col::kFocus, 0.03f), 12.0f);
+        FillRect(ImRect(ImVec2(band_row.Min.x, band_row.Max.y - Snap(Px(1.0f))), band_row.Max), col::kHairline);
+      }
+      // The value between its arrows at the right, its place among the values under it.
+      const char* value = info.band_looks[size_t(index)];
+      const std::string label = std::string(value) == "off"       ? t_.characters_band_off
+                                : std::string(value) == "normal"  ? t_.characters_band_normal
+                                : std::string(value) == "zombie"  ? t_.characters_zombie
+                                                                  : t_.characters_band_young;
+      constexpr Type kValue{Font::kSemiBold, 16};
+      const float right_arrow = band_row.Max.x - Px(16.0f) - Px(28.0f);
+      const float block = std::max(Px(130.0f), MeasureText(kValue, label).x);
+      const float block_right = right_arrow - Px(4.0f);
+      const float block_left = block_right - block;
+      const float left_arrow = block_left - Px(4.0f) - Px(28.0f);
+      const float dot = Px(6.0f), gap = Px(5.0f);
+      const float block_height = LineHeight(kValue) + Px(5.0f) + dot;
+      const float value_y = band_row.GetCenter().y - block_height * 0.5f;
+      DrawLabel(kValue, ImVec2((block_left + block_right - MeasureText(kValue, label).x) * 0.5f, value_y),
+                std::string(value) == "off" ? col::kTextSoft : col::kText, label);
+      float dx = (block_left + block_right - (float(count) * dot + float(count - 1) * gap)) * 0.5f;
+      for (int d = 0; d < count; ++d) {
+        ImGui::GetWindowDrawList()->AddCircleFilled(
+            ImVec2(dx + dot * 0.5f, value_y + LineHeight(kValue) + Px(5.0f) + dot * 0.5f), dot * 0.5f,
+            d == index ? col::kText : Fade(col::kTextDim, 0.6f), 12);
+        dx += dot + gap;
+      }
+      if (!importing) {
+        if (ArrowButton("##prev", ImVec2(left_arrow, band_row.GetCenter().y - Px(14.0f)), true, editing)) step = -1;
+        if (ArrowButton("##next", ImVec2(right_arrow, band_row.GetCenter().y - Px(14.0f)), false, editing)) step = 1;
+      }
+      if (step) band_changed = {info.band_cvar, info.band_looks[size_t((index + step + count) % count)]};
+      // Its icon, name and line at the left.
+      DrawIcon(Icon::kMicrophone, ImVec2(band_row.Min.x + Px(16.0f), band_row.GetCenter().y - Px(10.0f)), 20.0f,
+               col::kTextMuted, 1.9f);
+      const float band_x = band_row.Min.x + Px(16.0f) + Px(20.0f) + Px(12.0f);
+      const float band_width = std::max(Px(60.0f), left_arrow - Px(12.0f) - band_x);
+      const float band_text = LineHeight(kGroup) + Px(2.0f) + LineHeight(kSmall);
+      const float band_y = band_row.GetCenter().y - band_text * 0.5f;
+      DrawLabel(kGroup, ImVec2(band_x, band_y), col::kText, Ellipsize(kGroup, t_.characters_band, band_width));
+      DrawLabel(kSmall, ImVec2(band_x, band_y + LineHeight(kGroup) + Px(2.0f)), col::kTextMuted,
+                Ellipsize(kSmall, t_.characters_band_hint, band_width));
+      row_y = band_row.Max.y;
+    }
+
     // Opened: its characters, a row each (56 dp: its chevron, name, how many looks are on and the switch for all of
     // them, mixed while some are), each opened to a row for each look (52 dp).
     if (open) {
@@ -634,12 +707,17 @@ void App::CharactersCategory(const ImRect& rect) {
     // Looks switched on in a game whose pack is off in Mods > Packs: its pack on too, or the game would not show them.
     if (pack_to_switch_on) SwitchModPack(*pack_to_switch_on, true);
     SetLooksOn(looks_changed, looks_on);
+  } else if (band_changed) {
+    settings_.o.band_looks[band_changed->first] = band_changed->second;
+    Log("characters: %s = %s", band_changed->first.c_str(), band_changed->second.c_str());
+    Changed();
   }
 
-  // Y: what an import is, where it reads from, the switches, the player's save.
+  // Y: what an import is, where it reads from, the switches, the songs' bands, the player's save.
   if (!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) && ButtonPressed(PadButton::kY)) {
     OpenInfo(t_.more_info, t_.group_characters, t_.characters_help,
-             {t_.characters_help_sources, t_.characters_help_switches, t_.characters_help_save, t_.characters_note});
+             {t_.characters_help_sources, t_.characters_help_switches, t_.characters_help_band, t_.characters_help_save,
+              t_.characters_note});
   }
 }
 

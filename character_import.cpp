@@ -507,6 +507,21 @@ struct WtPreset {
   const char* name;
   const char* parts;
 };
+// A song of the game with its band (GH Warriors of Rock's "auto-assign characters to their songs", GHWoRRecomp's
+// local_docs/94 section 5): the game's song checksum's name, its title's and artist's localized-string keys (the same
+// in the community's export of the songs), its band, the members as the importer's character ids, the vocalist's part
+// when the singer plays guitar, the guitarist's instrument preset in that song ("" for the look's own).
+struct WtSong {
+  const char* song;
+  uint32_t title, artist;
+  const char* band;
+  const char* guitarist;
+  const char* bassist;
+  const char* drummer;
+  const char* vocalist;
+  const char* vocalist_part;
+  const char* guitarist_instrument;
+};
 // GH Van Halen's guitars and basses: 9 and 3 (GHWoRRecomp's local_docs/94).
 constexpr WtPart kGhvhParts[] = {
     {"CAS_Guitar_Body", "Guitar_Body_VH1", "models\\CAR_Instruments\\Guitar\\VH\\GTR_Body_Style_VH1", "CAS_Guitar_Pickguards:GTR_Pickguard_VH1;CAS_Guitar_Pickups:GTR_Pickup_Style_VH1;CAS_Guitar_Knobs:GTR_Knob_Type_VH1;cas_guitar_bridges:GTR_Hardware_VH1;CAS_Guitar_Neck:GTR_Neck_VH1;CAS_Guitar_Head:GTR_Headstock_VH1", ""},
@@ -595,6 +610,36 @@ constexpr WtPreset kGhvhPresets[] = {
     {"VH_Blue_Bass", "bass", "Blue Bass", "CAS_Bass_Body:Bass_Body_Style_VHBlue;CAS_Bass_Neck:Bass_Neck_VHBlue;CAS_Bass_Head:Bass_Headstock_VHBlue;CAS_Bass_Pickguards:Bass_Pickguard_VHBlue;cas_bass_bridges:Bass_Hardware_VHBlue;CAS_Bass_Knobs:Bass_Knob_Type_VHBlue;CAS_Bass_Pickups:Bass_Pickup_VHBlue"},
     {"VH_Red_Striped_Bass", "bass", "Red Striped Bass", "CAS_Bass_Body:Bass_Body_Style_VHRed;CAS_Bass_Neck:Bass_Neck_VHRed;CAS_Bass_Head:Bass_Headstock_VHRed;CAS_Bass_Pickguards:Bass_Pickguard_VHRed;cas_bass_bridges:Bass_Hardware_VHRed;CAS_Bass_Knobs:Bass_Knob_Type_VHRed;CAS_Bass_Pickups:Bass_Pickup_VHRed"},
 };
+constexpr WtSong kGhvhSongs[] = {
+    {"ainttalkinboutlove", 0x6FFE6990, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_White_Frankenstrat"},
+    {"andthecradlewillrock", 0x78552706, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_IBanez_Destroyer"},
+    {"atomicpunk", 0xC0245A89, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_White_Frankenstrat"},
+    {"beautifulgirls", 0x4AE75DD1, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_Black_Wolfgang"},
+    {"cathedral", 0x42ABE1AA, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_White_Wolfgang"},
+    {"dancethenightaway", 0xF11B84A4, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_White_Frankenstrat"},
+    {"eruption", 0xDA0A143C, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_Red_Frankenstrat"},
+    {"everybodywantssome", 0xA4ACDF05, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", ""},
+    {"feelyourlovetonight", 0x66A9D874, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", ""},
+    {"hangemhigh", 0xE2B717CC, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_White_Frankenstrat"},
+    {"hearaboutitlater", 0xE6915EB7, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_Danelectro_Star"},
+    {"hotforteacher", 0xEB593A63, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_Red_Frankenstrat"},
+    {"icecreamman", 0x78734DEC, 0x7CD3EB96, "band_vanhalen_dlr_guitar", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "vocals_and_guitar", "VH_White_Frankenstrat"},
+    {"imtheone", 0xA30F2180, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_White_Frankenstrat"},
+    {"jamiescryin", 0xA7E11AEF, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_White_Frankenstrat"},
+    {"jump", 0x3C1CDD4C, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_Sunburst_Wolfgang"},
+    {"littleguitars", 0x587A2560, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_White_Wolfgang"},
+    {"lossofcontrol", 0xBBEB3260, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_BlackAndYellow_Charvel"},
+    {"meanstreet", 0x79652F39, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_White_Wolfgang"},
+    {"panama", 0xA64EE7D6, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_Red_Frankenstrat"},
+    {"prettywoman", 0xDAC06CC0, 0x7CD3EB96, "band_vanhalen_eddie_drill", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_BlackAndYellow_Charvel"},
+    {"romeodelight", 0x864C8D2D, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_Danelectro_Star"},
+    {"runningwiththedevil", 0x9E130ACB, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_White_Wolfgang"},
+    {"somebodygetmeadoctor", 0xAC73780A, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_BlackAndYellow_Charvel"},
+    {"sothisislove", 0xF1DA45E6, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_BlackAndYellow_Charvel"},
+    {"spanishfly", 0x44BD6209, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_DLR_Acoustic"},
+    {"unchained", 0x4EA09AB5, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_Black_Wolfgang"},
+    {"youreallygotme", 0x1C64C470, 0x7CD3EB96, "band_vanhalen", "GHVH_Eddie_1", "GHVH_Wolf_1", "GHVH_Alex_1", "GHVH_DLR_1", "", "VH_IBanez_Destroyer"},
+};
 constexpr const char* kGhvhInstrumentPaks[] = {"DATA/PAK/CAS/cas_guitarpak.pak.xen", "DATA/PAK/CAS/cas_guitarpak_nh.pak.xen",
                                                "DATA/PAK/CAS/cas_basspak.pak.xen", "DATA/PAK/CAS/cas_basspak_nh.pak.xen"};
 
@@ -612,12 +657,13 @@ struct WtGame {
   std::span<const char* const> instrument_paks = {};
   const char* guitar = nullptr;  // every look's guitar preset
   const char* bass = nullptr;
+  std::span<const WtSong> songs = {};
 };
 constexpr WtGame kGhm{"ghm", "GH Metallica", "GHM", kGhmLooks, true};
 constexpr WtGame kGhvh{"ghvh",         "GH Van Halen",       "GHVH",
                        kGhvhLooks,     true,                 kGhvhParts,
                        kGhvhPresets,   kGhvhInstrumentPaks,  "VH_Red_Frankenstrat",
-                       "VH_Blue_Bass"};
+                       "VH_Blue_Bass", kGhvhSongs};
 constexpr const char* kWtParts = "DATA/PAK/CAS/cas_full_parts.pak.xen";
 constexpr const char* kWtSkeletons = "DATA/COMPRESSED/PAK/global_rag_skel.pak.xen";
 
@@ -781,8 +827,13 @@ ImportResult ImportWt(const WtGame& game, const SourceFiles& files, const std::f
                                      {"cloth_coll_bones", hair.collision_bones}});
         ++result.with_hair;
       }
-      fields.insert(fields.end(),
-                    {{"game", game.id}, {"group", LowerAscii(look.who)}, {"group_name", look.name}, {"variant", variant}});
+      // look: the game's own band in a song (1), its alternate band (2: GH Van Halen's retro looks, GH Metallica's
+      // classic ones) or its zombie band, which the game's auto-assignment chooses among (ghwor_band_look_<game>).
+      fields.insert(fields.end(), {{"game", game.id},
+                                   {"group", LowerAscii(look.who)},
+                                   {"group_name", look.name},
+                                   {"variant", variant},
+                                   {"look", look.look ? std::to_string(look.look) : "zombie"}});
       pack.Define(fields);
       ++result.characters;
     } catch (const std::runtime_error& e) {
@@ -792,6 +843,23 @@ ImportResult ImportWt(const WtGame& game, const SourceFiles& files, const std::f
   for (const auto& [path, data] : instruments.files) pack.archive().Add(path, data);
   for (const auto& fields : instruments.parts) pack.Define(fields, "instrument");
   for (const auto& fields : instruments.presets) pack.Define(fields, "instrument_preset");
+  // The songs with a band: what the game's auto-assignment gives each part (the members only when imported here).
+  for (const WtSong& song : game.songs) {
+    char key[16];
+    std::vector<std::pair<std::string, std::string>> fields = {{"source_song", song.song}};
+    std::snprintf(key, sizeof key, "%08x", song.title);
+    fields.emplace_back("title_key", key);
+    std::snprintf(key, sizeof key, "%08x", song.artist);
+    fields.emplace_back("artist_key", key);
+    fields.emplace_back("band", song.band);
+    for (const auto& [position, id] : {std::pair{"guitarist", song.guitarist}, std::pair{"bassist", song.bassist},
+                                       std::pair{"drummer", song.drummer}, std::pair{"vocalist", song.vocalist}}) {
+      fields.emplace_back(position, id);
+    }
+    if (*song.vocalist_part) fields.emplace_back("vocalist_part", song.vocalist_part);
+    if (*song.guitarist_instrument) fields.emplace_back("guitarist_instrument", song.guitarist_instrument);
+    pack.Define(fields, "song");
+  }
   if (progress) progress(done, total);
   result.bytes = pack.Finish();
   if (result.characters == 0) throw Failure(std::string("no ") + game.title + " character could be converted");
@@ -850,10 +918,12 @@ std::vector<ImportedLook> ReadImportedLooks(const std::filesystem::path& definit
 std::unique_ptr<SourceFiles> DiscSource(const std::filesystem::path& image) { return std::make_unique<Disc>(image); }
 
 const std::vector<SourceGameInfo>& SourceGames() {
+  // GH Van Halen's band: off, its looks of the game's own songs, its young (retro) looks, its alternate band.
+  static constexpr const char* kGhvhBand[] = {"off", "normal", "alternate"};
   static const std::vector<SourceGameInfo> games = {
       {SourceGame::kGh3, "gh3", "Guitar Hero III: Legends of Rock", 0x415607F7},
       {SourceGame::kGhm, "ghm", "Guitar Hero: Metallica", 0x41560830},
-      {SourceGame::kGhvh, "ghvh", "Guitar Hero: Van Halen", 0x4156083D},
+      {SourceGame::kGhvh, "ghvh", "Guitar Hero: Van Halen", 0x4156083D, "imported_band_look_ghvh", kGhvhBand},
   };
   return games;
 }

@@ -955,6 +955,15 @@ struct Texts {
   const char* characters_help_sources;
   const char* characters_help_switches;
   const char* characters_help_save;
+  // Launcher next: a game's band in its songs (SourceGameInfo::band_cvar; GH Van Halen's), the row under the game's:
+  // its name and line, its values (off: the players' own characters; the band's normal or young looks; GH Metallica's
+  // zombie looks are characters_zombie), and its paragraph of the help (Y).
+  const char* characters_band;
+  const char* characters_band_hint;
+  const char* characters_band_off;
+  const char* characters_band_normal;
+  const char* characters_band_young;
+  const char* characters_help_band;
 };
 
 // The Windows display language as an XLanguage id, like the SDK's user_language: 1 English, 3 German,

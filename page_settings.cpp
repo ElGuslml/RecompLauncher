@@ -170,19 +170,6 @@ void FadeVertices(ImDrawList* draw, int start, float alpha) {
   }
 }
 
-// A chevron of the focused row (the mouse's; the controller steps with left and right).
-bool ArrowButton(const char* id, ImVec2 pos, bool left, bool active = false) {
-  ImRect rect(pos, ImVec2(pos.x + Px(28.0f), pos.y + Px(28.0f)));
-  ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-  ItemState state = Item(id, rect);
-  ImGui::PopItemFlag();
-  if (state.hovered) FillRect(rect, Fade(col::kFocus, 0.08f), 14.0f);
-  // While the row is changing (A), the arrows in the accent: left and right step it.
-  DrawIcon(left ? Icon::kChevronLeft : Icon::kChevronRight, ImVec2(pos.x + Px(2.0f), pos.y + Px(2.0f)), 24.0f,
-           active ? col::kAccent : state.hovered ? col::kText : col::kTextSoft, active ? 2.4f : 1.9f);
-  return state.pressed;
-}
-
 // "experimental" as a chip's text: its first letter in capitals (the five languages' words start with an ASCII one).
 std::string ChipText(const std::string& text) {
   std::string chip = text;

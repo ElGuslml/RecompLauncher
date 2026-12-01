@@ -4,8 +4,9 @@
 // (mod_packs.h), which the game loads at its start (GHWoRRecomp's src/imported_characters.cpp):
 //   files\data\pak\archive\cas_imported_<game>.pak.xen / .pab.xen   the pieces (skins, textures, skeletons, cloth,
 //                                                                    instrument parts)
-//   files\data\pak\archive\cas_imported_<game>.txt                   their definitions ([character], [instrument]
-//                                                                    and [instrument_preset] blocks)
+//   files\data\pak\archive\cas_imported_<game>.txt                   their definitions ([character], [instrument],
+//                                                                    [instrument_preset] and [song] blocks; a World
+//                                                                    Tour-era character's look= 1, 2 or zombie)
 // Nothing of the games is in the launcher: only where to find each piece and how to convert it.
 
 #pragma once
@@ -16,6 +17,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -43,6 +45,11 @@ struct SourceGameInfo {
   const char* id;     // the game's key in the files: cas_imported_<id>, Mods\imported-<id>
   const char* name;   // "Guitar Hero III: Legends of Rock"
   uint32_t title_id;  // its recomp in the profile store
+  // Its songs' band (its pack's [song] blocks; GHWoRRecomp's local_docs/94 section 9): the game's cvar and its values,
+  // "off" first (the players' own characters), then the band's looks ("normal", "alternate", "zombie": the
+  // definitions' look= 1, 2, zombie). Null where its songs have no band.
+  const char* band_cvar = nullptr;
+  std::span<const char* const> band_looks = {};
 };
 const std::vector<SourceGameInfo>& SourceGames();
 // The source's files hold the game (the files the import needs are there).
