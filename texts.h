@@ -922,6 +922,37 @@ struct Texts {
   const char* mod_packs_broken_large;   // %s: the patch's file
   const char* mod_packs_broken_folder;
   const char* mod_packs_unavailable;
+  // Launcher next: the Mods tab's Characters section (game::kCharacterImport, character_import.h): its name and intro, a
+  // source game's card (its state, its buttons, what an import did), a character's and a look's lines, the delete
+  // question, the hints, the note at the foot and the help (Y).
+  const char* group_characters;
+  const char* mods_intro_characters;
+  const char* characters_found;      // %s: the recomp's name
+  const char* characters_not_found;
+  const char* characters_imported;   // %d looks, %d on, %s: the pack's size
+  const char* characters_importing;  // %d done, %d in all
+  const char* characters_import;
+  const char* characters_import_again;
+  const char* characters_choose;
+  const char* characters_done;       // %d looks, %s: the seconds
+  const char* characters_failed;     // %s: why (in English, or the system's message)
+  const char* characters_not_game;   // %s: the file or folder chosen
+  const char* characters_cancelled;
+  const char* characters_skipped;    // %d looks not converted
+  const char* characters_remove_title;  // %s: the game
+  const char* characters_remove_text;
+  const char* characters_removed;       // %s: the game
+  const char* characters_group_on;      // %d on, %d in all
+  const char* characters_outfit;        // a look's name: "Outfit 1 · Style 2"
+  const char* characters_style;
+  const char* characters_hint_open;
+  const char* characters_hint_all;
+  const char* characters_off_in_packs;
+  const char* characters_note;
+  const char* characters_help;
+  const char* characters_help_sources;
+  const char* characters_help_switches;
+  const char* characters_help_save;
 };
 
 // The Windows display language as an XLanguage id, like the SDK's user_language: 1 English, 3 German,

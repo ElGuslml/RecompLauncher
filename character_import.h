@@ -46,6 +46,17 @@ const std::vector<SourceGameInfo>& SourceGames();
 // The source's files hold the game (the files the import needs are there).
 bool HasGame(const SourceFiles& files, SourceGame game);
 
+// The game's pack in the Mods folder (imported-<game>) and its definitions there
+// (files\data\pak\archive\cas_imported_<game>.txt).
+std::string PackFolderName(SourceGame game);
+std::filesystem::path DefinitionsPath(const std::filesystem::path& pack_dir, SourceGame game);
+// A look of a pack's definitions: its id (the game's, imported_characters_off's), its character (group, its name) and
+// its variant's name.
+struct ImportedLook {
+  std::string id, group, group_name, variant;
+};
+std::vector<ImportedLook> ReadImportedLooks(const std::filesystem::path& definitions);
+
 // The words of the variants' names, in the launcher's language ("Outfit", "Style"; GH III's own terms, 2026-11-30).
 struct ImportTexts {
   std::string outfit = "Outfit";

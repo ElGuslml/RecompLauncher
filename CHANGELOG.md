@@ -2,6 +2,22 @@
 
 The launcher's versions (`launcher_version.h`). Each game shows its own version beside it.
 
+## Unreleased
+
+The Mods tab's **Characters** section (2026-11-30, GH Warriors of Rock: characters of the player's other Guitar Hero
+games; `game::kCharacterImport`, needs `kHasModPacks`; a game without it needs no change):
+- `character_import.h`: the other game's files from an installed recomp (found through the profile store: its
+  launcher's `assets\`, or a development build's repository), a disc image (`iso.h`) or a game folder (its
+  `default.xex`); GH III's cast converted into the game's formats (`gh_formats`, `gh_models`: GH paks and WoR's
+  archives, skeletons, GH III's skins through the GH5 layout to WoR's) and written as a mod pack of its own,
+  `Mods\imported-<game>` (beside it first, put in place once whole), switched on.
+- `page_characters.cpp`: a card per source game (found or not, imported looks, Import, Choose…, Delete with its
+  question, the pack's switch, the progress and Cancel), then each character with its looks' count and a switch for
+  all of them (X), opened (A) to a switch per look. The looks switched off are `Options::imported_off`, written as
+  `imported_characters_off` (`|` between ids), which the game reads at its start.
+- Play waits for an import still running; closing the launcher cancels it.
+- `thirdparty/stb/stb_image_write.h` (v1.16) for its deflate compressor. Texts in the five languages.
+
 ## 3.39.0
 
 The Mods tab's highway preview without the player's pictures (2026-11-27, GH Metallica: Gustavo wanted the preview, not

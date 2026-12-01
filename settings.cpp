@@ -669,6 +669,9 @@ Options OptionsFromConfig(const Config& c, unsigned primary_dpi) {
     o.highway_recent = SplitList(GetEscapedString(c, "launcher_highway_recent"), '|');
     if (o.highway_recent.size() > kHighwayRecentCount) o.highway_recent.resize(kHighwayRecentCount);
   }
+  if (game::kCharacterImport) {
+    o.imported_off = SplitList(GetEscapedString(c, "imported_characters_off"), '|');
+  }
   // Off where the game has no such row (game::kHasLowLatencyAudio), whatever an older launcher left in the file.
   o.audio_exclusive = game::kHasLowLatencyAudio && GetBool(c, "audio_wasapi_exclusive", false);
   o.debug_hotkeys = GetBool(c, "debug_hotkeys", false);
@@ -1323,6 +1326,10 @@ bool SaveOptions(const Settings& s) {
     f << gallery.favorites_cvar << " = \"" << Escaped(JoinList(o.highway_favorites)) << "\"\n";
     f << gallery.dim_cvar << " = \"" << o.highway_dim << "\"\n";
     f << gallery.image_dims_cvar << " = \"" << Escaped(JoinList(dims)) << "\"\n";
+  }
+  // The imported characters left out (launcher next, game::kCharacterImport): the game reads it at its start.
+  if (game::kCharacterImport) {
+    f << "imported_characters_off = \"" << Escaped(JoinList(o.imported_off)) << "\"\n";
   }
   // The sound in exclusive mode (WASAPI), past Windows' audio engine; the shared output when the device refuses.
   f << "audio_wasapi_exclusive = " << boolean(o.audio_exclusive) << "\n";

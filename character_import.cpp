@@ -379,6 +379,48 @@ ImportResult ImportGh3(const SourceFiles& files, const std::filesystem::path& wo
 }  // namespace
 
 std::unique_ptr<SourceFiles> FolderSource(const std::filesystem::path& root) { return std::make_unique<Folder>(root); }
+
+std::string PackFolderName(SourceGame game) {
+  for (const SourceGameInfo& g : SourceGames()) {
+    if (g.game == game) return std::string("imported-") + g.id;
+  }
+  return "imported";
+}
+
+std::filesystem::path DefinitionsPath(const std::filesystem::path& pack_dir, SourceGame game) {
+  for (const SourceGameInfo& g : SourceGames()) {
+    if (g.game == game) {
+      return pack_dir / "files" / "data" / "pak" / "archive" / (std::string("cas_imported_") + g.id + ".txt");
+    }
+  }
+  return {};
+}
+
+std::vector<ImportedLook> ReadImportedLooks(const std::filesystem::path& definitions) {
+  std::vector<ImportedLook> out;
+  std::ifstream f(definitions, std::ios::binary);
+  std::string line;
+  bool in_block = false;
+  while (std::getline(f, line)) {
+    while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+    if (line.empty() || line[0] == '#') continue;
+    if (line == "[character]") {
+      out.emplace_back();
+      in_block = true;
+      continue;
+    }
+    const size_t eq = line.find('=');
+    if (!in_block || eq == std::string::npos) continue;
+    const std::string key = line.substr(0, eq), value = line.substr(eq + 1);
+    ImportedLook& look = out.back();
+    if (key == "id") look.id = value;
+    if (key == "group") look.group = value;
+    if (key == "group_name") look.group_name = value;
+    if (key == "variant") look.variant = value;
+  }
+  std::erase_if(out, [](const ImportedLook& l) { return l.id.empty(); });
+  return out;
+}
 std::unique_ptr<SourceFiles> DiscSource(const std::filesystem::path& image) { return std::make_unique<Disc>(image); }
 
 const std::vector<SourceGameInfo>& SourceGames() {

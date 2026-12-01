@@ -215,6 +215,9 @@ struct Options {
   std::string highway_dim = "off";
   std::vector<std::pair<std::string, std::string>> highway_image_dims;
   std::vector<std::string> highway_recent;
+  // The Mods tab's Characters section (launcher next, game::kCharacterImport): the imported characters left out of the
+  // game, by their id in the definitions (imported_characters_off, '|' between them).
+  std::vector<std::string> imported_off;
   // Settings > Online (launcher 3.20, game::kHasOnline): online play between friends, the SDK's online_play. This PC's
   // game hosts (online_host "") or joins the friend at `online_address` ("a.b.c.d:port": online_host), through its
   // UDP port (online_port); Steam adds the Steam friends, invites and relays (online_steam: rexsteam.exe, experimental).
