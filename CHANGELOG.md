@@ -11,9 +11,11 @@ games; `game::kCharacterImport`, needs `kHasModPacks`; a game without it needs n
   `default.xex`); GH III's cast converted into the game's formats (`gh_formats`, `gh_models`: GH paks and WoR's
   archives, skeletons, GH III's skins through the GH5 layout to WoR's) and written as a mod pack of its own,
   `Mods\imported-<game>` (beside it first, put in place once whole), switched on.
-- `page_characters.cpp`: a card per source game (found or not, imported looks, Import, Choose…, Delete with its
-  question, the pack's switch, the progress and Cancel), then each character with its looks' count and a switch for
-  all of them (X), opened (A) to a switch per look. The looks switched off are `Options::imported_off`, written as
+- `page_characters.cpp`: one list, as the DLC page's (Gustavo, 2026-12-01: the cards above the list left it too
+  little room): a row per source game (found or not, imported looks, Choose…, Import, Delete with its question,
+  the progress and Cancel, and the switch for all its looks, which also switches its pack on when Mods > Packs
+  has it off), folded at first; opened (A), its characters, each with its looks' count and a switch for all of
+  them (X), opened to a switch per look. The looks switched off are `Options::imported_off`, written as
   `imported_characters_off` (`|` between ids), which the game reads at its start.
 - Play waits for an import still running; closing the launcher cancels it.
 - Sources: GH III (70 looks), GH Metallica (16 looks: its "GZ" skins and "LZSS" skeletons unwrapped, the World

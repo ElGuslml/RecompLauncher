@@ -550,13 +550,16 @@ std::vector<App::Hint> App::PageHints() const {
           return {{HintKey::kA, t_.hint_select}, {HintKey::kY, t_.more_info}, {HintKey::kB, t_.hint_back}};
       }
     case Page::kModsCharacters:
-      // Launcher next: a source's buttons, a character (A opens it, X switches all of it), a look (A switches it).
+      // A game's buttons, a game or a character (A opens it, X switches all of it), a look (A switches it).
       switch (characters_focus_kind_) {
         case 1:
           return {{HintKey::kA, t_.characters_hint_open}, {HintKey::kX, t_.characters_hint_all},
                   {HintKey::kY, t_.more_info}, {HintKey::kB, t_.hint_back}};
         case 2:
           return {{HintKey::kA, t_.dlc_hint_toggle}, {HintKey::kY, t_.more_info}, {HintKey::kB, t_.hint_back}};
+        case 3:
+          return {{HintKey::kA, t_.characters_hint_open_game}, {HintKey::kX, t_.characters_hint_all},
+                  {HintKey::kY, t_.more_info}, {HintKey::kB, t_.hint_back}};
         default:
           return {{HintKey::kA, t_.hint_select}, {HintKey::kY, t_.more_info}, {HintKey::kB, t_.hint_back}};
       }

@@ -1,9 +1,11 @@
 // The Mods tab's Characters section (launcher next; character_import.h, game::kCharacterImport), in the category's
-// place: a card for each source game (its files found through the profile store, or not; what it has imported, or is
-// importing, or what was just done; Import from the files found, Choose… a disc image or a game folder's default.xex,
-// Delete, and its pack's switch), then the characters imported, each a row with its looks' count and a switch for all
-// of them, opened (A) to a row for each look with its own switch. The looks switched off are written to the options
-// file (imported_characters_off) and left out by the game. The note at the foot is page_settings.cpp's.
+// place: one list, as the DLC page's, with a row for each source game (its files found through the profile store, or
+// not; what it has imported, or is importing, or what was just done; Choose… a disc image or a game folder's
+// default.xex, Import from the files found, Delete, and the switch for all its looks), folded at first (Gustavo,
+// 2026-12-01: the cards above the list left it too little room). Opened (A), a game shows its characters, each a row
+// with its looks' count and a switch for all of them, opened to a row for each look with its own switch. The looks
+// switched off are written to the options file (imported_characters_off) and left out by the game. The note at the
+// foot is page_settings.cpp's.
 
 #include <windows.h>
 
@@ -305,11 +307,12 @@ void App::CharactersCategory(const ImRect& rect) {
   const float x = rect.Min.x;
   const float right = rect.Max.x;
   const float width = rect.GetWidth();
-  float y = rect.Min.y + Px(12.0f);
-  constexpr Type kTitle{Font::kSemiBold, 17};
+  constexpr Type kTitle{Font::kSemiBold, 18};
   constexpr Type kSmall{Font::kRegular, 14};
   constexpr Type kGroup{Font::kSemiBold, 17};
   constexpr Type kLook{Font::kMedium, 16};
+  // A game's characters and their looks are indented under its row.
+  const float indent = Px(32.0f);
   std::vector<std::array<ImGuiID, 2>> ids;
   ImGuiID first_id = 0;
   const bool importing = character_import_ != nullptr;
@@ -319,11 +322,14 @@ void App::CharactersCategory(const ImRect& rect) {
   // What the frame asks for, done after it.
   std::optional<SourceGame> import_found, browse, remove;
   bool cancel = false;
-  std::optional<std::pair<size_t, bool>> pack_switch;
+  std::optional<size_t> pack_to_switch_on;
   std::vector<std::string> looks_changed;
   bool looks_on = false;
 
-  // Each source game's card.
+  ImRect area(ImVec2(x, rect.Min.y + Px(12.0f)), ImVec2(right + Px(16.0f), rect.Max.y));
+  BeginScroll("##characters", area);
+  const ImVec2 origin = ImGui::GetCursorScreenPos();
+  float row_y = origin.y;
   for (const SourceGameInfo& info : SourceGames()) {
     const CharacterSource* source = nullptr;
     if (character_sources_) {
@@ -344,68 +350,144 @@ void App::CharactersCategory(const ImRect& rect) {
     }
     const bool imported = source && source->imported;
     const bool found = source && !source->found.empty();
+    // Its characters: a row each, in the definitions' order.
+    std::vector<CharacterGroup> groups;
+    size_t looks_total = 0, looks_on_count = 0;
+    if (imported) {
+      for (const ImportedLook& l : source->looks) {
+        const std::string key = GameKey(info) + "/" + l.group;
+        auto it = std::find_if(groups.begin(), groups.end(), [&](const CharacterGroup& gr) { return gr.key == key; });
+        if (it == groups.end()) {
+          groups.push_back({key, l.group_name.empty() ? l.group : l.group_name, {}, 0});
+          it = groups.end() - 1;
+        }
+        it->looks.push_back(&l);
+        const bool on = look_on(l.id);
+        it->on += on ? 1 : 0;
+        looks_on_count += on ? 1 : 0;
+        ++looks_total;
+      }
+    }
+    const bool has_looks = !groups.empty();
+    const std::string game_key = std::string("game:") + info.id;
+    const bool open = has_looks && character_group_open_[game_key];
     ImGui::PushID(info.id);
-    const float card_height =
-        Px(20.0f) * 2.0f + LineHeight(kTitle) + Px(2.0f) + LineHeight(kSmall) + (this_importing ? Px(12.0f) : 0.0f);
-    ImRect card(ImVec2(x, y), ImVec2(right, y + card_height));
-    FillRect(card, col::kCard, 14.0f);
-    StrokeRect(card, col::kHairline, 14.0f);
-    // The controls from the right: the pack's switch (once imported), Delete, Import, Choose…; Cancel while importing.
-    float control_x = card.Max.x - Px(20.0f);
-    const float center_y = card.Min.y + Px(20.0f) + (LineHeight(kTitle) + Px(2.0f) + LineHeight(kSmall)) * 0.5f;
-    std::vector<ImGuiID> row;
+
+    // The game's row (the DLC page's groups, taller for its state line and its buttons): the chevron, its name and
+    // state, Choose…, Import (again), Delete, and the switch for all its looks (mixed while some are on). A opens it,
+    // X sets all of it; Cancel while it imports.
+    const float text_height = LineHeight(kTitle) + Px(2.0f) + LineHeight(kSmall);
+    const float row_height = Px(16.0f) * 2.0f + text_height + (this_importing ? Px(12.0f) : 0.0f);
+    ImRect header(ImVec2(origin.x, row_y), ImVec2(origin.x + width, row_y + row_height));
+    const float center_y = header.Min.y + Px(16.0f) + text_height * 0.5f;
     const ButtonSpec primary{ButtonKind::kPrimary, Type{Font::kSemiBold, 15}, 40, 16, 10};
     const ButtonSpec ghost{ButtonKind::kGhost, Type{Font::kSemiBold, 15}, 40, 16, 10};
     const ButtonSpec danger{ButtonKind::kDanger, Type{Font::kSemiBold, 15}, 40, 14, 10, Icon::kTrash, 16, 2.0f};
-    auto button = [&](const char* id, const ButtonSpec& spec, const char* label, bool enabled) {
-      const float w = ButtonWidth(spec, label);
+    // The controls, right to left, placed before the row's own item so that it ends where they start.
+    struct Control {
+      enum Kind { kSwitch, kCancel, kDelete, kImport, kChoose } kind;
+      const ButtonSpec* spec;
+      const char* label;
+      float x;
+    };
+    std::vector<Control> controls;
+    float control_x = header.Max.x - Px(16.0f);
+    auto place = [&](Control::Kind kind, const ButtonSpec* spec, const char* label) {
+      const float w = spec ? ButtonWidth(*spec, label) : Px(52.0f);
       control_x -= w;
-      const bool pressed = Button(id, ImVec2(control_x, center_y - Px(20.0f)), spec, label, enabled);
-      if (enabled) row.insert(row.begin(), ImGui::GetItemID());
-      control_x -= Px(12.0f);
-      return pressed;
+      controls.push_back({kind, spec, label, control_x});
+      control_x -= kind == Control::kSwitch ? Px(16.0f) : Px(12.0f);
     };
     if (this_importing) {
-      if (button("##cancel", ghost, t_.cancel, true)) cancel = true;
+      place(Control::kCancel, &ghost, t_.cancel);
     } else if (source) {
-      if (imported && pack_index != SIZE_MAX) {
-        control_x -= Px(52.0f);
-        bool value = pack_on;
-        if (Toggle("##pack_on", ImVec2(control_x, center_y - Px(15.0f)), &value, !importing)) {
-          pack_switch = {pack_index, value};
+      if (has_looks) place(Control::kSwitch, nullptr, nullptr);
+      if (imported) place(Control::kDelete, &danger, t_.mod_packs_remove);
+      if (found) {
+        place(Control::kImport, imported ? &ghost : &primary,
+              imported ? t_.characters_import_again : t_.characters_import);
+      }
+      place(Control::kChoose, found || imported ? &ghost : &primary, t_.characters_choose);
+    }
+    const bool all_on = has_looks && looks_on_count == looks_total;
+    const bool mixed = looks_on_count > 0 && !all_on;
+    ImGuiID row_first = 0, row_last = 0;
+    bool row_focused = false;
+    if (has_looks) {
+      ItemState fold = Item("##fold", ImRect(header.Min, ImVec2(control_x + Px(4.0f), header.Max.y)), !importing);
+      if (!importing) row_first = row_last = ImGui::GetItemID();
+      row_focused = fold.focused;
+      if (fold.focused) {
+        FocusRow(header, 12.0f);
+        characters_focus_kind_ = 3;
+      } else if (fold.hovered) {
+        FillRect(header, Fade(col::kFocus, 0.03f), 12.0f);
+      }
+      if (fold.pressed) character_group_open_[game_key] = !open;
+      if (fold.focused && !importing && ButtonPressed(PadButton::kX)) {
+        looks_on = !all_on;
+        for (const auto& gr : groups)
+          for (const ImportedLook* l : gr.looks) looks_changed.push_back(l->id);
+        if (looks_on && pack_index != SIZE_MAX && !pack_on) pack_to_switch_on = pack_index;
+      }
+    }
+    if (!row_focused) FillRect(ImRect(ImVec2(header.Min.x, header.Max.y - Snap(Px(1.0f))), header.Max), col::kHairline);
+    for (auto it = controls.rbegin(); it != controls.rend(); ++it) {
+      const Control& c = *it;
+      bool pressed = false;
+      ImGuiID id = 0;
+      if (c.kind == Control::kSwitch) {
+        bool value = all_on;
+        if (Toggle("##all", ImVec2(c.x, center_y - Px(15.0f)), &value, !importing, mixed)) {
+          looks_on = value;
+          for (const auto& gr : groups)
+            for (const ImportedLook* l : gr.looks) looks_changed.push_back(l->id);
+          if (looks_on && pack_index != SIZE_MAX && !pack_on) pack_to_switch_on = pack_index;
         }
-        row.insert(row.begin(), ImGui::GetItemID());
-        control_x -= Px(16.0f);
+        id = ImGui::GetItemID();
+      } else {
+        const char* button_id = c.kind == Control::kCancel   ? "##cancel"
+                                : c.kind == Control::kDelete ? "##delete"
+                                : c.kind == Control::kImport ? "##import"
+                                                             : "##choose";
+        const bool enabled = c.kind == Control::kCancel || !importing;
+        pressed = Button(button_id, ImVec2(c.x, center_y - Px(20.0f)), *c.spec, c.label, enabled);
+        if (enabled) id = ImGui::GetItemID();
       }
-      if (imported && button("##delete", danger, t_.mod_packs_remove, !importing)) remove = info.game;
-      if (found && button("##import", imported ? ghost : primary, imported ? t_.characters_import_again
-                                                                            : t_.characters_import,
-                          !importing)) {
-        import_found = info.game;
+      if (pressed) {
+        if (c.kind == Control::kCancel) cancel = true;
+        if (c.kind == Control::kDelete) remove = info.game;
+        if (c.kind == Control::kImport) import_found = info.game;
+        if (c.kind == Control::kChoose) browse = info.game;
       }
-      if (button("##choose", found || imported ? ghost : primary, t_.characters_choose, !importing)) {
-        browse = info.game;
+      if (id) {
+        if (!row_first) row_first = id;
+        row_last = id;
       }
     }
-    if (!row.empty()) {
-      ids.push_back({row.front(), row.back()});
-      if (!first_id) first_id = row.front();
+    if (row_first) {
+      ids.push_back({row_first, row_last});
+      if (!first_id) first_id = row_first;
     }
-    // Its icon, its name and its state.
-    const float text_x = card.Min.x + Px(20.0f) + Px(22.0f) + Px(14.0f);
-    const float text_width = std::max(Px(60.0f), control_x - Px(8.0f) - text_x);
-    const float ty = card.Min.y + Px(20.0f);
+    // The chevron (or the guitar, a game with nothing imported; a spinner while it is read or imports), its name and
+    // its state.
+    const float name_x = header.Min.x + Px(16.0f) + Px(20.0f) + Px(12.0f);
+    const float text_width = std::max(Px(60.0f), control_x - Px(8.0f) - name_x);
+    const float ty = header.Min.y + Px(16.0f);
     if (!source || this_importing) {
       ImDrawList* draw = ImGui::GetWindowDrawList();
-      ImVec2 c(card.Min.x + Px(20.0f) + Px(11.0f), ty + (LineHeight(kTitle) + Px(2.0f) + LineHeight(kSmall)) * 0.5f);
+      ImVec2 c(header.Min.x + Px(16.0f) + Px(10.0f), center_y);
       const float start = float(ImGui::GetTime()) * 5.0f;
       draw->PathArcTo(c, Px(8.0f), start, start + 4.7f, 32);
       draw->PathStroke(col::kAccent, ImDrawFlags_None, Px(2.2f));
+    } else if (has_looks) {
+      DrawIcon(open ? Icon::kChevronDown : Icon::kChevronRight,
+               ImVec2(header.Min.x + Px(16.0f), center_y - Px(10.0f)), 20.0f, col::kTextMuted, 2.0f);
     } else {
-      DrawIcon(Icon::kGuitar, ImVec2(card.Min.x + Px(20.0f), center_y - Px(11.0f)), 22.0f,
-               imported && pack_on ? col::kTextMuted : col::kTextDim, 1.9f);
+      DrawIcon(Icon::kGuitar, ImVec2(header.Min.x + Px(16.0f), center_y - Px(10.0f)), 20.0f, col::kTextDim, 1.9f);
     }
-    DrawLabel(kTitle, ImVec2(text_x, ty), col::kText, Ellipsize(kTitle, info.name, text_width));
+    DrawLabel(kTitle, ImVec2(name_x, ty), imported && looks_on_count ? col::kText : col::kTextSoft,
+              Ellipsize(kTitle, info.name, text_width));
     std::string sub;
     ImU32 sub_color = col::kTextDim;
     char text[512];
@@ -420,9 +502,7 @@ void App::CharactersCategory(const ImRect& rect) {
     } else if (!source) {
       sub = "\xE2\x80\xA6";
     } else if (imported) {
-      size_t on = 0;
-      for (const ImportedLook& l : source->looks) on += look_on(l.id) ? 1 : 0;
-      std::snprintf(text, sizeof(text), t_.characters_imported, int(source->looks.size()), int(on),
+      std::snprintf(text, sizeof(text), t_.characters_imported, int(looks_total), int(looks_on_count),
                     SizeText(source->bytes, t_.decimal_separator).c_str());
       sub = text;
       if (pack_index != SIZE_MAX && !pack_on) {
@@ -434,126 +514,98 @@ void App::CharactersCategory(const ImRect& rect) {
     } else {
       sub = t_.characters_not_found;
     }
-    DrawLabel(kSmall, ImVec2(text_x, ty + LineHeight(kTitle) + Px(2.0f)), sub_color, Ellipsize(kSmall, sub, text_width));
+    DrawLabel(kSmall, ImVec2(name_x, ty + LineHeight(kTitle) + Px(2.0f)), sub_color, Ellipsize(kSmall, sub, text_width));
     if (this_importing) {
-      const float bar_y = ty + LineHeight(kTitle) + Px(2.0f) + LineHeight(kSmall) + Px(8.0f);
+      const float bar_y = ty + text_height + Px(8.0f);
       const int total = character_import_->total;
-      Progress(ImRect(ImVec2(text_x, bar_y), ImVec2(card.Max.x - Px(20.0f), bar_y + Px(4.0f))),
+      Progress(ImRect(ImVec2(name_x, bar_y), ImVec2(header.Max.x - Px(16.0f), bar_y + Px(4.0f))),
                total ? float(character_import_->done) / float(total) : 0.0f, col::kChip, col::kAccent);
     }
-    ImGui::PopID();
-    y = card.Max.y + Px(16.0f);
-  }
+    row_y = header.Max.y;
 
-  // The characters imported: a row each (the DLC page's groups, 56 dp: its chevron, name, how many looks are on and
-  // the switch for all of them, mixed while some are), opened to a row for each look (52 dp, 48 in).
-  ImRect area(ImVec2(x, y), ImVec2(right + Px(16.0f), rect.Max.y));
-  if (character_sources_) {
-    std::vector<std::pair<const CharacterSource*, std::vector<CharacterGroup>>> lists;
-    for (const CharacterSource& s : *character_sources_) {
-      if (!s.imported || s.looks.empty()) continue;
-      std::vector<CharacterGroup> groups;
-      for (const ImportedLook& l : s.looks) {
-        const std::string key = GameKey(InfoOf(s.game)) + "/" + l.group;
-        auto it = std::find_if(groups.begin(), groups.end(), [&](const CharacterGroup& gr) { return gr.key == key; });
-        if (it == groups.end()) {
-          groups.push_back({key, l.group_name.empty() ? l.group : l.group_name, {}, 0});
-          it = groups.end() - 1;
+    // Opened: its characters, a row each (56 dp: its chevron, name, how many looks are on and the switch for all of
+    // them, mixed while some are), each opened to a row for each look (52 dp).
+    if (open) {
+      for (size_t gi = 0; gi < groups.size(); ++gi) {
+        const CharacterGroup& group = groups[gi];
+        ImGui::PushID(group.key.c_str());
+        const bool group_open = character_group_open_[group.key];
+        ImRect row_header(ImVec2(origin.x + indent, row_y), ImVec2(origin.x + width, row_y + Px(56.0f)));
+        const bool group_all_on = group.on == group.looks.size();
+        const bool group_mixed = group.on > 0 && !group_all_on;
+        ImGui::SetNextItemAllowOverlap();
+        ItemState fold = Item("##fold", row_header, !importing);
+        if (!importing) ids.push_back({ImGui::GetItemID(), ImGui::GetItemID()});
+        if (fold.focused) {
+          FocusRow(row_header, 12.0f);
+          characters_focus_kind_ = 1;
+        } else {
+          if (fold.hovered) FillRect(row_header, Fade(col::kFocus, 0.03f), 12.0f);
+          FillRect(ImRect(ImVec2(row_header.Min.x, row_header.Max.y - Snap(Px(1.0f))), row_header.Max), col::kHairline);
         }
-        it->looks.push_back(&l);
-        it->on += look_on(l.id) ? 1 : 0;
-      }
-      lists.push_back({&s, std::move(groups)});
-    }
-    if (!lists.empty()) {
-      BeginScroll("##characters", area);
-      ImVec2 origin = ImGui::GetCursorScreenPos();
-      float row_y = origin.y;
-      for (auto& [source, groups] : lists) {
-        if (lists.size() > 1) {
-          constexpr Type kGameTitle{Font::kDisplayMedium, 18};
-          row_y += Px(source == lists.front().first ? 4.0f : 18.0f);
-          DrawLabel(kGameTitle, ImVec2(origin.x + Px(16.0f), row_y), col::kTextMuted, InfoOf(source->game).name);
-          row_y += LineHeight(kGameTitle) + Px(6.0f);
+        if (fold.pressed) character_group_open_[group.key] = !group_open;
+        ImVec2 toggle(row_header.Max.x - Px(16.0f) - Px(52.0f), row_header.GetCenter().y - Px(15.0f));
+        bool group_value = group_all_on;
+        const bool by_switch = Toggle("##all", toggle, &group_value, !importing, group_mixed, false);
+        const bool by_x = fold.focused && !importing && ButtonPressed(PadButton::kX);
+        if (by_switch || by_x) {
+          looks_on = by_switch ? group_value : !group_all_on;
+          for (const ImportedLook* l : group.looks) looks_changed.push_back(l->id);
+          if (looks_on && pack_index != SIZE_MAX && !pack_on) pack_to_switch_on = pack_index;
         }
-        for (size_t gi = 0; gi < groups.size(); ++gi) {
-          const CharacterGroup& group = groups[gi];
-          ImGui::PushID(group.key.c_str());
-          const bool open = character_group_open_[group.key];
-          ImRect header(ImVec2(origin.x, row_y), ImVec2(origin.x + width, row_y + Px(56.0f)));
-          const bool all_on = group.on == group.looks.size();
-          const bool mixed = group.on > 0 && !all_on;
-          ImGui::SetNextItemAllowOverlap();
-          ItemState fold = Item("##fold", header, !importing);
-          if (!importing) ids.push_back({ImGui::GetItemID(), ImGui::GetItemID()});
-          if (fold.focused) {
-            FocusRow(header, 12.0f);
-            characters_focus_kind_ = 1;
-          } else {
-            if (fold.hovered) FillRect(header, Fade(col::kFocus, 0.03f), 12.0f);
-            FillRect(ImRect(ImVec2(header.Min.x, header.Max.y - Snap(Px(1.0f))), header.Max), col::kHairline);
-          }
-          if (fold.pressed) character_group_open_[group.key] = !open;
-          ImVec2 toggle(header.Max.x - Px(16.0f) - Px(52.0f), header.GetCenter().y - Px(15.0f));
-          bool group_value = all_on;
-          const bool by_switch = Toggle("##all", toggle, &group_value, !importing, mixed, false);
-          const bool by_x = fold.focused && !importing && ButtonPressed(PadButton::kX);
-          if (by_switch || by_x) {
-            looks_on = by_switch ? group_value : !all_on;
-            for (const ImportedLook* l : group.looks) looks_changed.push_back(l->id);
-          }
-          DrawIcon(open ? Icon::kChevronDown : Icon::kChevronRight,
-                   ImVec2(header.Min.x + Px(16.0f), header.GetCenter().y - Px(10.0f)), 20.0f, col::kTextMuted, 2.0f);
-          char on_text[64];
-          std::snprintf(on_text, sizeof(on_text), t_.characters_group_on, int(group.on), int(group.looks.size()));
-          const float on_width = MeasureText(kSmall, on_text).x;
-          const float on_x = toggle.x - Px(10.0f) - on_width;
-          const float name_x = header.Min.x + Px(16.0f) + Px(20.0f) + Px(12.0f);
-          DrawLabel(kGroup, ImVec2(name_x, header.Min.y), group.on ? col::kText : col::kTextSoft,
-                    Ellipsize(kGroup, group.name, on_x - Px(16.0f) - name_x), header.GetHeight());
-          DrawLabel(kSmall, ImVec2(on_x, header.Min.y), col::kTextMuted, on_text, header.GetHeight());
-          row_y = header.Max.y;
-          if (open) {
-            for (size_t li = 0; li < group.looks.size(); ++li) {
-              const ImportedLook& look = *group.looks[li];
-              const bool on = look_on(look.id);
-              ImRect row(ImVec2(origin.x, row_y), ImVec2(origin.x + width, row_y + Px(52.0f)));
-              ImGui::PushID(int(li));
-              ItemState state = Item("##look", row, !importing);
-              if (!importing) ids.push_back({ImGui::GetItemID(), ImGui::GetItemID()});
-              if (state.focused) {
-                FocusRow(row, 12.0f);
-                characters_focus_kind_ = 2;
-              } else {
-                if (state.hovered) FillRect(row, Fade(col::kFocus, 0.03f), 12.0f);
-                FillRect(ImRect(ImVec2(row.Min.x + Px(48.0f), row.Max.y - Snap(Px(1.0f))), row.Max), col::kHairline);
-              }
-              const float toggle_x = row.Max.x - Px(16.0f) - Px(52.0f);
-              DrawToggle(ImVec2(toggle_x, row.GetCenter().y - Px(15.0f)), on, !importing, false, state.hovered);
-              if (state.pressed) {
-                looks_changed = {look.id};
-                looks_on = !on;
-              }
-              const float text_x = row.Min.x + Px(48.0f) + Px(12.0f);
-              DrawLabel(kLook, ImVec2(text_x, row.Min.y), on ? col::kText : col::kTextSoft,
-                        Ellipsize(kLook, look.variant.empty() ? group.name : look.variant,
-                                  toggle_x - Px(14.0f) - text_x),
-                        row.GetHeight());
-              ImGui::PopID();
-              row_y = row.Max.y;
+        DrawIcon(group_open ? Icon::kChevronDown : Icon::kChevronRight,
+                 ImVec2(row_header.Min.x + Px(16.0f), row_header.GetCenter().y - Px(10.0f)), 20.0f, col::kTextMuted,
+                 2.0f);
+        char on_text[64];
+        std::snprintf(on_text, sizeof(on_text), t_.characters_group_on, int(group.on), int(group.looks.size()));
+        const float on_width = MeasureText(kSmall, on_text).x;
+        const float on_x = toggle.x - Px(10.0f) - on_width;
+        const float group_name_x = row_header.Min.x + Px(16.0f) + Px(20.0f) + Px(12.0f);
+        DrawLabel(kGroup, ImVec2(group_name_x, row_header.Min.y), group.on ? col::kText : col::kTextSoft,
+                  Ellipsize(kGroup, group.name, on_x - Px(16.0f) - group_name_x), row_header.GetHeight());
+        DrawLabel(kSmall, ImVec2(on_x, row_header.Min.y), col::kTextMuted, on_text, row_header.GetHeight());
+        row_y = row_header.Max.y;
+        if (group_open) {
+          for (size_t li = 0; li < group.looks.size(); ++li) {
+            const ImportedLook& look = *group.looks[li];
+            const bool on = look_on(look.id);
+            ImRect row(ImVec2(origin.x + indent, row_y), ImVec2(origin.x + width, row_y + Px(52.0f)));
+            ImGui::PushID(int(li));
+            ItemState state = Item("##look", row, !importing);
+            if (!importing) ids.push_back({ImGui::GetItemID(), ImGui::GetItemID()});
+            if (state.focused) {
+              FocusRow(row, 12.0f);
+              characters_focus_kind_ = 2;
+            } else {
+              if (state.hovered) FillRect(row, Fade(col::kFocus, 0.03f), 12.0f);
+              FillRect(ImRect(ImVec2(row.Min.x + Px(48.0f), row.Max.y - Snap(Px(1.0f))), row.Max), col::kHairline);
             }
+            const float toggle_x = row.Max.x - Px(16.0f) - Px(52.0f);
+            DrawToggle(ImVec2(toggle_x, row.GetCenter().y - Px(15.0f)), on, !importing, false, state.hovered);
+            if (state.pressed) {
+              looks_changed = {look.id};
+              looks_on = !on;
+              if (looks_on && pack_index != SIZE_MAX && !pack_on) pack_to_switch_on = pack_index;
+            }
+            const float look_x = row.Min.x + Px(48.0f) + Px(12.0f);
+            DrawLabel(kLook, ImVec2(look_x, row.Min.y), on ? col::kText : col::kTextSoft,
+                      Ellipsize(kLook, look.variant.empty() ? group.name : look.variant, toggle_x - Px(14.0f) - look_x),
+                      row.GetHeight());
+            ImGui::PopID();
+            row_y = row.Max.y;
           }
-          ImGui::PopID();
         }
+        ImGui::PopID();
       }
-      ImGui::SetCursorScreenPos(origin);
-      ImGui::Dummy(ImVec2(width, row_y - origin.y));
-      EndScroll();
     }
+    ImGui::PopID();
   }
+  ImGui::SetCursorScreenPos(origin);
+  ImGui::Dummy(ImVec2(width, row_y - origin.y));
+  EndScroll();
 
-  // The controller: up and down through the cards and the rows, left back to the categories (and B), right from a
-  // category onto the first card's first control.
+  // The controller: up and down through the rows, left back to the categories (and B), right from a category onto
+  // the first game's row (its fold, or its first button).
   ColumnNav(ids);
   for (size_t r = 0; r < ids.size(); ++r) {
     if (g.NavId == ids[r][0] && g.NavMoveSubmitted && g.NavMoveDir == ImGuiDir_Left) {
@@ -578,9 +630,9 @@ void App::CharactersCategory(const ImRect& rect) {
     }
   } else if (browse) {
     BrowseCharacterSource(*browse);
-  } else if (pack_switch) {
-    SwitchModPack(pack_switch->first, pack_switch->second);
   } else if (!looks_changed.empty()) {
+    // Looks switched on in a game whose pack is off in Mods > Packs: its pack on too, or the game would not show them.
+    if (pack_to_switch_on) SwitchModPack(*pack_to_switch_on, true);
     SetLooksOn(looks_changed, looks_on);
   }
 

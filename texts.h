@@ -947,6 +947,7 @@ struct Texts {
   const char* characters_style;
   const char* characters_zombie;        // GH Metallica's zombie looks
   const char* characters_hint_open;
+  const char* characters_hint_open_game;  // a game's row: its characters shown
   const char* characters_hint_all;
   const char* characters_off_in_packs;
   const char* characters_note;
