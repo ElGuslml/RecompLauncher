@@ -68,5 +68,12 @@ std::vector<uint8_t> WtInstrumentTex(std::span<const uint8_t> tex);
 // A .skin in the GH5 layout (GH5's, Band Hero's, Gh3SkinToGh5's or WtSkinToGh5's) in WoR's; `extra_nodes` WoR node
 // records (0x60 each) after the skin's own (a cloth's control nodes).
 std::vector<uint8_t> Gh5SkinToWor(std::span<const uint8_t> skin, std::span<const uint8_t> extra_nodes = {});
+// GH5's and Band Hero's own skins, before Gh5SkinToWor: an opaque eye material (96A8D9B5, 9C2D3C81) whose fourth
+// texture, its cube slot, is DEC273CB takes WoR's cube map 7A3DD394, as WoR's re-exported Eddie_1 does (Panchovix's
+// finding: the eyes draw white otherwise; GHWoRRecomp's local_docs/95). The same size.
+std::vector<uint8_t> Gh5EyeCubeMaps(std::span<const uint8_t> skin);
+// How many 0x60-byte nodes (a cloth's control nodes) Gh5SkinToWor can insert in a GH5-layout skin: the 0xEE padding
+// before its first record's third stream, a 4 KB boundary the data before it moves down to.
+int Gh5NodeRoom(std::span<const uint8_t> skin);
 
 }  // namespace gh

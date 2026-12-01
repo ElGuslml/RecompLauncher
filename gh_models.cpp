@@ -311,11 +311,17 @@ struct MaterialRule {
   uint32_t key, new_key;
   std::vector<int> drop_params, drop_tex;
 };
-// Templates whose layout differs between GH5 and WoR (found in the reference pairs); the others are the same.
+// Templates whose layout differs between GH5 and WoR (found in the reference pairs, then in every GH5 / Band Hero skin
+// with a WoR twin: GHWoRRecomp's local_docs/95); the others are the same. GH III's and the World Tour-era converters
+// emit none of the last four.
 const std::vector<MaterialRule>& MaterialRules() {
   static const std::vector<MaterialRule> r = {
       {0xC6E2C13E, 0xC6E2C13E, {6, 7, 13, 14}, {}},
       {0x15DAE507, 0xCC4ABA54, {}, {4}},
+      {0x628704FE, 0x628704FE, {6, 7, 13, 14}, {}},
+      {0x87BAF27A, 0x87BAF27A, {6, 7, 13, 14}, {}},
+      {0x652E79E8, 0x652E79E8, {6, 7, 13, 14}, {}},
+      {0x97631405, 0x97631405, {3, 4, 12, 13}, {}},
   };
   return r;
 }
@@ -1013,6 +1019,37 @@ std::vector<uint8_t> Gh5SkinToWor(Span g, Span extra_nodes) {
   AppendBytes(out, scene);
   out.resize(Align(out.size(), 0x20), 0);
   return out;
+}
+
+std::vector<uint8_t> Gh5EyeCubeMaps(Span g) {
+  Bytes out(g.begin(), g.end());
+  if (out.size() < 0x90) return out;
+  size_t a = 0x90;
+  const uint32_t count = uint32_t(out[0x82]) << 8 | out[0x83];
+  for (uint32_t i = 0; i < count && a + 0xB8 <= out.size(); ++i) {
+    const uint32_t size = W(out, a + 0x94);
+    if (size == 0) break;
+    const uint32_t tmpl = W(out, a + 0x70);
+    if ((tmpl == 0x96A8D9B5 || tmpl == 0x9C2D3C81) && W(out, a + 0xA4) == 0 && W(out, a + 0x88) > 3) {
+      const size_t t = a + W(out, a + 0x8C) + 12;
+      if (t + 4 <= out.size() && W(out, t) == 0xDEC273CB) PutBE32(out, t, 0x7A3DD394);
+    }
+    a += size;
+  }
+  return out;
+}
+
+int Gh5NodeRoom(Span g) {
+  const size_t s0 = Align(0x80 + size_t(W(g, 0x84)), 0x80);
+  if (s0 + 0x84 > g.size()) Fail("a skin's scene past the file's end");
+  const Span sc = g.subspan(s0);
+  const size_t rec0 = W(sc, 0x80);
+  if (rec0 + 0x78 > sc.size()) Fail("a mesh record past the scene's end");
+  const size_t stay_from = W(sc, rec0 + 0x74);
+  if (stay_from > sc.size()) Fail("a scene's layout not understood");
+  size_t n = 0;
+  while (n < stay_from && sc[stay_from - 1 - n] == 0xEE) ++n;
+  return int(n / 0x60);
 }
 
 }  // namespace gh

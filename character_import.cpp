@@ -63,6 +63,16 @@ class Folder : public SourceFiles {
     if (!f) return std::nullopt;
     return std::vector<uint8_t>(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
   }
+  std::optional<std::vector<uint8_t>> ReadRange(std::string_view path, uint64_t offset, size_t size) const override {
+    auto it = files_.find(Lower(path));
+    if (it == files_.end()) return std::nullopt;
+    std::ifstream f(it->second, std::ios::binary);
+    std::vector<uint8_t> out(size);
+    if (!f || !f.seekg(std::streamoff(offset)) || !f.read(reinterpret_cast<char*>(out.data()), std::streamsize(size))) {
+      return std::nullopt;
+    }
+    return out;
+  }
   std::string Describe() const override { return Utf8(root_); }
 
  private:
@@ -81,6 +91,19 @@ class Disc : public SourceFiles {
     auto it = files_.find(Lower(path));
     std::vector<uint8_t> out;
     if (it == files_.end() || !iso::ReadFile(path_, image_.files[it->second], out)) return std::nullopt;
+    return out;
+  }
+  std::optional<std::vector<uint8_t>> ReadRange(std::string_view path, uint64_t offset, size_t size) const override {
+    auto it = files_.find(Lower(path));
+    if (it == files_.end()) return std::nullopt;
+    const iso::File& file = image_.files[it->second];
+    if (offset + size > file.size) return std::nullopt;
+    std::ifstream f(path_, std::ios::binary);
+    std::vector<uint8_t> out(size);
+    if (!f || !f.seekg(std::streamoff(file.offset + offset)) ||
+        !f.read(reinterpret_cast<char*>(out.data()), std::streamsize(size))) {
+      return std::nullopt;
+    }
     return out;
   }
   std::string Describe() const override { return Utf8(path_); }
@@ -866,6 +889,317 @@ ImportResult ImportWt(const WtGame& game, const SourceFiles& files, const std::f
   return result;
 }
 
+// --- GH5's and Band Hero's casts (GHWoRRecomp's local_docs/95; evidence/95_gh5_bh_characters/build_gh5_cast.py) ------
+
+// A look to import: its CAS_Full_Body entry, its skin's and texture's path in cas_pieces, its guitar skeleton (the
+// drummer one is GH_Drummer_<the rest>), the character, its name and the look's name as keys of the game's texts (the
+// GHRockers profile's fullname or a celebrity's look's; frontend_desc, 0 for a celebrity's: Outfit N), WoR's preset of
+// the same character when there is one. The looks: every CAS_Full_Body mesh WoR does not have, or has as another model
+// (its twin lacks some of the look's material names: an outfit WoR replaced), one per mesh. Names and numbers of the
+// game's own scripts (build_gh5_cast.py made these); the models and the texts come from the player's copy.
+struct Gh5Look {
+  const char* desc_id;
+  const char* mesh;
+  const char* skeleton;
+  const char* who;
+  uint32_t name;
+  uint32_t look;
+  const char* twin;
+  bool female;
+};
+constexpr Gh5Look kGh5Looks[] = {
+    {"Lars_1", "models/GH_Rockers/Lars/Lars_1", "GH_Rocker_Lars_1", "Lars", 0x9DD7644F, 0x512158C5, "GH_Rocker_Lars", false},
+    {"Lars_2", "models/GH_Rockers/Lars/Lars_2", "GH_Rocker_Lars_2", "Lars", 0x9DD7644F, 0xD11011C3, "GH_Rocker_Lars", false},
+    {"Casey_1", "models/GH_Rockers/Casey/Casey_1", "GH_Rocker_Casey_1", "Casey", 0xD88AEFC7, 0xFD0F76A3, "GH_Rocker_Casey", true},
+    {"Casey_2", "models/GH_Rockers/Casey/Casey_2", "GH_Rocker_Casey_2", "Casey", 0xD88AEFC7, 0x8E5527AB, "GH_Rocker_Casey", true},
+    {"Clive_1", "models/GH_Rockers/Clive/Clive_1", "GH_Rocker_Clive_1", "Clive", 0xCCB97235, 0x64D85C64, nullptr, false},
+    {"Pandora_1", "models/GH_Rockers/Pandora/Pandora_1", "GH_Rocker_Pandora_1", "Pandora", 0xD26EBEF4, 0x90BDF944, "GH_Rocker_Pandora", true},
+    {"Pandora_2", "models/GH_Rockers/Pandora/Pandora_2", "GH_Rocker_Pandora_2", "Pandora", 0xD26EBEF4, 0x6C3C0092, "GH_Rocker_Pandora", true},
+    {"Eddie_1", "models/GH_Rockers/Eddie/Eddie_1", "GH_Rocker_Eddie_1", "Eddie", 0x91C2E6B5, 0x24D4343D, nullptr, false},
+    {"Axel_1", "models/GH_Rockers/Axel/Axel_1", "GH_Rocker_Axel_1", "Axel", 0x0539AF5A, 0xE9E3C0EC, "GH_Rocker_Axel", false},
+    {"Axel_2", "models/GH_Rockers/Axel/Axel_2", "GH_Rocker_Axel_2", "Axel", 0x0539AF5A, 0xB4310579, "GH_Rocker_Axel", false},
+    {"Judy_3", "models/GH_Rockers/Judy/Judy_3", "GH_Rocker_Judy_3", "Judy", 0xA9028C21, 0xABC3319A, "GH_Rocker_Judy", true},
+    {"Judy_1", "models/GH_Rockers/Judy/Judy_1", "GH_Rocker_Judy_1", "Judy", 0xA9028C21, 0xC59FB258, "GH_Rocker_Judy", true},
+    {"Judy_2", "models/GH_Rockers/Judy/Judy_2", "GH_Rocker_Judy_2", "Judy", 0xA9028C21, 0x662A5870, "GH_Rocker_Judy", true},
+    {"Izzy_1", "models/GH_Rockers/Izzy/Izzy_1", "GH_Rocker_Izzy_1", "Izzy", 0x3BA5CBC5, 0x80C3CFB0, nullptr, false},
+    {"Johnny_1", "models/GH_Rockers/Johnny/Johnny_1", "GH_Rocker_Johnny_1", "Johnny", 0x525FE42C, 0x5C59E748, "GH_Rocker_Johnny", false},
+    {"Johnny_2", "models/GH_Rockers/Johnny/Johnny_2", "GH_Rocker_Johnny_2", "Johnny", 0x525FE42C, 0xE0314959, "GH_Rocker_Johnny", false},
+    {"JohnnyCash_1", "models/GH_Rockers/JohnnyCash/JohnnyCash_1", "GH_Rocker_JohnnyCash_1", "JohnnyCash", 0x3A825A9B, 0, nullptr, false},
+    {"Santana_1", "models/GH_Rockers/Santana/Santana_1", "GH_Rocker_Santana_1", "Santana", 0xDBED6658, 0, nullptr, false},
+    {"Matt_Bellamy", "models/GH_Rockers/MattBellamy/M_Bellamy", "GH_Rocker_M_Bellamy_1", "M_Bellamy", 0x0CCBF66E, 0, nullptr, false},
+    {"KurtCobain", "models/GH_Rockers/KurtCobain/KurtCobain", "GH_Rocker_Kurt_1", "KurtCobain", 0xF3647AE9, 0, nullptr, false},
+    {"ShirleyManson", "models/GH_Rockers/ShirleyManson/ShirleyManson", "GH_Rocker_ShirleyManson_1", "ShirleyManson", 0x99902597, 0, nullptr, true},
+};
+constexpr Gh5Look kBhLooks[] = {
+    {"Quinton_1", "models/GH_Rockers/Quinton/Quinton_1", "GH_Rocker_Quinton_1", "Quinton", 0x960585A9, 0x3ADAC740, nullptr, false},
+    {"Quinton_2", "models/GH_Rockers/Quinton/Quinton_2", "GH_Rocker_Quinton_2", "Quinton", 0x960585A9, 0xBE4E5FBC, nullptr, false},
+    {"Quinton_3", "models/GH_Rockers/Quinton/Quinton_3", "GH_Rocker_Quinton_3", "Quinton", 0x960585A9, 0x4E531538, nullptr, false},
+    {"Quinton_4", "models/GH_Rockers/Quinton/Quinton_4", "GH_Rocker_Quinton_4", "Quinton", 0x960585A9, 0x72AC64C4, nullptr, false},
+    {"Casey_1", "models/GH_Rockers/Casey/Casey_5", "GH_Rocker_Casey_5", "Casey", 0xD88AEFC7, 0xE9EBE643, "GH_Rocker_Casey", true},
+    {"Casey_3", "models/GH_Rockers/Casey/Casey_1", "GH_Rocker_Casey_1", "Casey", 0xD88AEFC7, 0xFD0F76A3, "GH_Rocker_Casey", true},
+    {"Midori_1", "models/GH_Rockers/Midori/Midori_4", "GH_Rocker_Midori_4", "Midori", 0x4C47FB49, 0x148FB64A, nullptr, true},
+    {"Midori_2", "models/GH_Rockers/Midori/Midori_3", "GH_Rocker_Midori_3", "Midori", 0x4C47FB49, 0x9C3FAB7A, nullptr, true},
+    {"Midori_3", "models/GH_Rockers/Midori/Midori_2", "GH_Rocker_Midori_2", "Midori", 0x4C47FB49, 0xC21BD72E, nullptr, true},
+    {"Midori_4", "models/GH_Rockers/Midori/Midori_1", "GH_Rocker_Midori_1", "Midori", 0x4C47FB49, 0x7CA653E4, nullptr, true},
+    {"Clive_1", "models/GH_Rockers/Clive/Clive_5", "GH_Rocker_Clive_5", "Clive", 0xCCB97235, 0xE0CB62AD, nullptr, false},
+    {"Clive_2", "models/GH_Rockers/Clive/Clive_1", "GH_Rocker_Clive_1", "Clive", 0xCCB97235, 0x64D85C64, nullptr, false},
+    {"Pandora_1", "models/GH_Rockers/Pandora/Pandora_5", "GH_Rocker_Pandora_5", "Pandora", 0xD26EBEF4, 0x4B0B1164, "GH_Rocker_Pandora", true},
+    {"Pandora_2", "models/GH_Rockers/Pandora/Pandora_1", "GH_Rocker_Pandora_1", "Pandora", 0xD26EBEF4, 0x90BDF944, "GH_Rocker_Pandora", true},
+    {"Eddie_1", "models/GH_Rockers/Eddie/Eddie_5", "GH_Rocker_Eddie_5", "Eddie", 0x91C2E6B5, 0xB860F923, nullptr, false},
+    {"Eddie_2", "models/GH_Rockers/Eddie/Eddie_1", "GH_Rocker_Eddie_1", "Eddie", 0x91C2E6B5, 0x24D4343D, nullptr, false},
+    {"Axel_1", "models/GH_Rockers/Axel/Axel_5", "GH_Rocker_Axel_5", "Axel", 0x0539AF5A, 0x3C89212A, "GH_Rocker_Axel", false},
+    {"Axel_2", "models/GH_Rockers/Axel/Axel_1", "GH_Rocker_Axel_1", "Axel", 0x0539AF5A, 0xE9E3C0EC, "GH_Rocker_Axel", false},
+    {"Axel_3", "models/GH_Rockers/Axel/Axel_2", "GH_Rocker_Axel_2", "Axel", 0x0539AF5A, 0xB4310579, "GH_Rocker_Axel", false},
+    {"Judy_1", "models/GH_Rockers/Judy/Judy_5", "GH_Rocker_Judy_5", "Judy", 0xA9028C21, 0x2D8B9794, "GH_Rocker_Judy", true},
+    {"Judy_2", "models/GH_Rockers/Judy/Judy_3", "GH_Rocker_Judy_3", "Judy", 0xA9028C21, 0xC2D2C3C2, "GH_Rocker_Judy", true},
+    {"Judy_3", "models/GH_Rockers/Judy/Judy_1", "GH_Rocker_Judy_1", "Judy", 0xA9028C21, 0xC59FB258, "GH_Rocker_Judy", true},
+    {"Judy_4", "models/GH_Rockers/Judy/Judy_2", "GH_Rocker_Judy_2", "Judy", 0xA9028C21, 0x662A5870, "GH_Rocker_Judy", true},
+    {"Izzy_1", "models/GH_Rockers/Izzy/Izzy_5", "GH_Rocker_Izzy_5", "Izzy", 0x3BA5CBC5, 0xAE759192, nullptr, false},
+    {"Izzy_2", "models/GH_Rockers/Izzy/Izzy_1", "GH_Rocker_Izzy_1", "Izzy", 0x3BA5CBC5, 0x80C3CFB0, nullptr, false},
+    {"Johnny_1", "models/GH_Rockers/Johnny/Johnny_5", "GH_Rocker_Johnny_5", "Johnny", 0x525FE42C, 0x2283435E, "GH_Rocker_Johnny", false},
+    {"Johnny_2", "models/GH_Rockers/Johnny/Johnny_1", "GH_Rocker_Johnny_1", "Johnny", 0x525FE42C, 0xE0314959, "GH_Rocker_Johnny", false},
+    {"AdamLevine", "models/GH_Rockers/AdamLevine/AdamLevine", "GH_Rocker_AdamLevine_1", "AdamLevine", 0x1198E746, 0, nullptr, false},
+    {"TaylorSwift", "models/GH_Rockers/TaylorSwift/TaylorSwift", "GH_Rocker_TaylorSwift_1", "TaylorSwift", 0x3A7CBE0E, 0, nullptr, true},
+    {"TaylorSwift2", "models/GH_Rockers/TaylorSwift/TaylorSwift2", "GH_Rocker_TaylorSwift_1", "TaylorSwift", 0x3A7CBE0E, 0, nullptr, true},
+    {"GwenStefani", "models/GH_Rockers/GwenStefani/GwenStefani", "GH_Rocker_GwenStefani", "GwenStefani", 0x3CDEE9DE, 0, nullptr, true},
+    {"GwenStefani2", "models/GH_Rockers/GwenStefani/GwenStefani2", "GH_Rocker_GwenStefani", "GwenStefani", 0x3CDEE9DE, 0, nullptr, true},
+    {"TomDumont", "models/GH_Rockers/TomDumont/TomDumont", "GH_Rocker_TomDumont_1", "TomDumont", 0xE7C54951, 0, nullptr, false},
+    {"TonyKanal", "models/GH_Rockers/TonyKanal/TonyKanal", "GH_Rocker_TonyKanal_1", "TonyKanal", 0x5CB56267, 0, nullptr, false},
+    {"AdrianYoung", "models/GH_Rockers/AdrianYoung/AdrianYoung", "GH_Rocker_AdrianYoung_1", "AdrianYoung", 0x34C37D34, 0, nullptr, false},
+    {"Vbot", "models/GH_Rockers/VBot/VBot", "GH_Rocker_Casey_5", "VBot", 0x24F300AB, 0, nullptr, true},
+    {"Silhouette_Gold", "models/gh_rockers/silhouette_gold", "GH_Rocker_Male", "Silhouette_Gold", 0xA6B94703, 0, nullptr, false},
+};
+constexpr const char* kGh5Pieces = "DATA/pak/archive/cas_pieces";
+constexpr const char* kGh5Global = "DATA/pak/archive/cas_globalarchive";
+constexpr const char* kGh5RockerSkeletons = "DATA/compressed/PAK/global_rag_skel_boot.pak.xen";
+constexpr const char* kGh5DrummerSkeletons = "DATA/compressed/ZONES/global.pak.xen";
+// A look each game has and WoR does not: whether a folder or a disc image is that game.
+constexpr const char* kGh5Witness = "models\\GH_Rockers\\KurtCobain\\KurtCobain.skin";
+constexpr const char* kBhWitness = "models\\GH_Rockers\\TaylorSwift\\TaylorSwift.skin";
+
+// A pak\archive\<name> archive of the source game (WoR's format: an index of 32-byte entries keyed by the file's full
+// path, its .pab of CHNK chunks): each file read from its place, inflated.
+class SourceArchive {
+ public:
+  SourceArchive(const SourceFiles& files, const std::string& stem) : files_(files), data_(stem + ".pab.xen") {
+    if (auto index = files.Read(stem + ".pak.xen")) index_ = std::move(*index);
+  }
+  bool Has(uint32_t key) const { return Find(key) != SIZE_MAX; }
+  std::optional<std::vector<uint8_t>> Read(std::string_view path) const {
+    const size_t i = Find(gh::Key(path));
+    if (i == SIZE_MAX) return std::nullopt;
+    auto raw = files_.ReadRange(data_, BE32(i + 4), BE32(i + 8));
+    if (!raw) return std::nullopt;
+    std::vector<uint8_t> out = gh::Inflate(*raw);
+    if (out.size() > BE32(i + 12)) out.resize(BE32(i + 12));
+    return out;
+  }
+
+ private:
+  uint32_t BE32(size_t at) const {
+    return uint32_t(index_[at]) << 24 | uint32_t(index_[at + 1]) << 16 | uint32_t(index_[at + 2]) << 8 | index_[at + 3];
+  }
+  size_t Find(uint32_t key) const {
+    for (size_t i = 0; i + 32 <= index_.size(); i += 32) {
+      if (BE32(i) == 0) break;
+      if (BE32(i + 16) == key) return i;
+    }
+    return SIZE_MAX;
+  }
+  const SourceFiles& files_;
+  std::string data_;
+  std::vector<uint8_t> index_;
+};
+
+// The game's texts in the launcher's language (DATA/compressed/PAK/qs.pak.xen, or qs_f / _g / _i / _s): lines
+// `xxxxxxxx "\Ltext"` in UTF-16LE, read as the prototype reads them (the whole inflated pak), as UTF-8.
+std::unordered_map<uint32_t, std::string> GameTexts(const SourceFiles& files, uint32_t language) {
+  const char* suffix = language == 3 ? "_g" : language == 4 ? "_f" : language == 5 ? "_s" : language == 6 ? "_i" : "";
+  auto raw = files.Read(std::string("DATA/compressed/PAK/qs") + suffix + ".pak.xen");
+  if (!raw) raw = files.Read("DATA/compressed/PAK/qs.pak.xen");
+  std::unordered_map<uint32_t, std::string> out;
+  if (!raw) return out;
+  const std::vector<uint8_t> pak = gh::Inflate(*raw);
+  std::u16string t(pak.size() / 2, u'\0');
+  for (size_t i = 0; i < t.size(); ++i) t[i] = char16_t(pak[2 * i] | pak[2 * i + 1] << 8);
+  auto hex = [](char16_t c) { return (c >= u'0' && c <= u'9') || (c >= u'a' && c <= u'f'); };
+  for (size_t at = t.find(u" \"\\L"); at != std::u16string::npos; at = t.find(u" \"\\L", at + 1)) {
+    if (at < 8) continue;
+    uint32_t key = 0;
+    bool ok = true;
+    for (size_t k = at - 8; k < at; ++k) {
+      if (!hex(t[k])) ok = false;
+      key = key << 4 | uint32_t(t[k] <= u'9' ? t[k] - u'0' : t[k] - u'a' + 10);
+    }
+    const size_t end = t.find(u'"', at + 4);
+    if (!ok || end == std::u16string::npos) continue;
+    std::string text;
+    for (size_t k = at + 4; k < end; ++k) {
+      uint32_t c = t[k];
+      if (c >= 0xD800 && c < 0xDC00 && k + 1 < end && t[k + 1] >= 0xDC00 && t[k + 1] < 0xE000) {
+        c = 0x10000 + ((c - 0xD800) << 10) + (t[k + 1] - 0xDC00);
+        ++k;
+      }
+      if (c < 0x80) {
+        text += char(c);
+      } else if (c < 0x800) {
+        text += char(0xC0 | c >> 6);
+        text += char(0x80 | (c & 0x3F));
+      } else if (c < 0x10000) {
+        text += char(0xE0 | c >> 12);
+        text += char(0x80 | (c >> 6 & 0x3F));
+        text += char(0x80 | (c & 0x3F));
+      } else {
+        text += char(0xF0 | c >> 18);
+        text += char(0x80 | (c >> 12 & 0x3F));
+        text += char(0x80 | (c >> 6 & 0x3F));
+        text += char(0x80 | (c & 0x3F));
+      }
+    }
+    out.emplace(key, text);
+  }
+  return out;
+}
+
+// The drum sticks' offsets of a drummer skeleton by the game's rule: its bones minus GH_Drummer_Male's, z negated.
+void StickOffsets(const WorRefs& refs, std::span<const uint8_t> drummer, std::array<double, 3>& left,
+                  std::array<double, 3>& right) {
+  const auto ours = gh::BindPositions(gh::ReadSkeleton(drummer));
+  for (int k = 0; k < 3; ++k) {
+    const double flip = k == 2 ? -1.0 : 1.0;
+    left[k] = (ours.at(kStickLeft)[k] - refs.male.at(kStickLeft)[k]) * flip;
+    right[k] = (ours.at(kStickRight)[k] - refs.male.at(kStickRight)[k]) * flip;
+  }
+}
+
+ImportResult ImportGh5(SourceGame game, const SourceFiles& files, const std::filesystem::path& wor_archives,
+                       const std::filesystem::path& out_dir, const ImportTexts& texts,
+                       const std::function<void(int, int)>& progress, const std::atomic<bool>* cancel) {
+  const bool bh = game == SourceGame::kBh;
+  const std::span<const Gh5Look> looks = bh ? std::span<const Gh5Look>(kBhLooks) : std::span<const Gh5Look>(kGh5Looks);
+  const std::string id = bh ? "bh" : "gh5", prefix = bh ? "BH" : "GH5", title = bh ? "Band Hero" : "GH5";
+  ImportResult result;
+  const SourceArchive pieces(files, kGh5Pieces), global(files, kGh5Global);
+  // The skeletons, by their name's key: the guitar ones complete, the drummer ones named GH_Drummer_<...>.
+  std::unordered_map<uint32_t, std::vector<uint8_t>> skeletons;
+  const uint32_t kSke = gh::Key(".ske");
+  for (const char* path : {kGh5RockerSkeletons, kGh5DrummerSkeletons}) {
+    const auto raw = files.Read(path);
+    if (!raw) throw Failure(std::string(path) + " not found in " + files.Describe());
+    const std::vector<uint8_t> pak = gh::Inflate(*raw);
+    for (const gh::PakEntry& e : gh::PakEntries(pak)) {
+      if (e.kind == kSke && e.size >= 0x3880 && e.at + e.size <= pak.size()) {
+        skeletons.emplace(e.name, std::vector<uint8_t>(pak.begin() + e.at, pak.begin() + e.at + e.size));
+      }
+    }
+  }
+  const std::unordered_map<uint32_t, std::string> names = GameTexts(files, texts.language);
+  auto text = [&](uint32_t key, const std::string& otherwise) {
+    auto it = names.find(key);
+    return it != names.end() ? it->second : otherwise;
+  };
+  const WorRefs refs(wor_archives);
+  PackWriter pack(out_dir, id);
+  pack.defs = "# " + title + "'s characters, imported by the launcher from " + files.Describe() + "\n\n";
+  std::map<std::string, int> looks_of;  // a celebrity's looks so far: Outfit N
+  int done = 0;
+  for (const Gh5Look& look : looks) {
+    if (cancel && cancel->load()) throw Failure("cancelled");
+    if (progress) progress(done, int(looks.size()));
+    ++done;
+    const int number = ++looks_of[look.who];
+    const std::string skeleton = look.skeleton;
+    auto guitar = skeletons.find(gh::Key(skeleton));
+    if (guitar == skeletons.end()) {
+      result.skipped.push_back(std::string(look.desc_id) + ": no skeleton " + skeleton);
+      continue;
+    }
+    const std::string source = look.mesh;
+    std::string path = source;
+    std::replace(path.begin(), path.end(), '/', '\\');
+    auto skin = pieces.Read(path + ".skin");
+    if (!skin) skin = global.Read(path + ".skin");
+    auto tex = pieces.Read(path + ".tex");
+    if (!tex) tex = global.Read(path + ".tex");
+    if (!skin || !tex) {
+      result.skipped.push_back(std::string(look.desc_id) + ": its skin or texture not found");
+      continue;
+    }
+    try {
+      const gh::Skeleton skel = gh::ReadSkeleton(guitar->second);
+      const std::string like =
+          look.twin && refs.presets.count(look.twin) ? std::string(look.twin) : refs.ClosestLike(skel, look.female);
+      std::vector<uint8_t> drummer;
+      auto drum = skeletons.find(gh::Key("GH_Drummer_" + skeleton.substr(std::string("GH_Rocker_").size())));
+      if (drum != skeletons.end()) {
+        drummer = drum->second;
+      } else {
+        // A character who never drums in its game (Johnny Cash, Matt Bellamy): its guitar skeleton with the like's
+        // drummer instrument bones, as the other games'.
+        const WorRefs::Reference& ref = refs.presets.at(like);
+        drummer = gh::BuildSkeleton(skel, ref.drummer, gh::InstrumentBones(ref.guitar, ref.drummer));
+      }
+      const std::string base = source.substr(source.rfind('/') + 1);
+      const size_t slash = source.rfind('/');
+      const std::string folder = source.substr(source.rfind('/', slash - 1) + 1, slash - source.rfind('/', slash - 1) - 1);
+      const std::vector<uint8_t> g5 = gh::Gh5EyeCubeMaps(*skin);
+      std::vector<uint8_t> wor_skin = gh::Gh5SkinToWor(g5);
+      // Its hair and clothes: a control node a piece goes in the skin's padding before its first 4 KB boundary; the
+      // hair alone when the clothes' pieces do not fit too, nothing when not even that.
+      const int room = gh::Gh5NodeRoom(g5);
+      gh::HairCloth hair = gh::MakeHairCloth(wor_skin, skel);
+      if (int(hair.controls.size()) > room) hair = gh::MakeHairCloth(wor_skin, skel, false);
+      if (int(hair.controls.size()) > room) hair = gh::HairCloth{};
+      if (!hair.clt.empty()) {
+        std::vector<uint8_t> nodes;
+        for (uint32_t control : hair.controls) {
+          const std::vector<uint8_t> node = gh::ClothControlNode(control);
+          nodes.insert(nodes.end(), node.begin(), node.end());
+        }
+        wor_skin = gh::Gh5SkinToWor(g5, nodes);
+      }
+      const std::string mesh = "models\\" + prefix + "\\" + folder + "\\" + base;
+      const std::string rocker = "skeletons\\" + prefix + "_Rocker_" + base,
+                        drum_path = "skeletons\\" + prefix + "_Drummer_" + base;
+      pack.archive().Add(mesh + ".skin", wor_skin);
+      pack.archive().Add(mesh + ".tex", *tex);
+      pack.archive().Add(rocker + ".ske", guitar->second);
+      pack.archive().Add(drum_path + ".ske", drummer);
+      if (!hair.clt.empty()) pack.archive().Add(mesh + ".clt", hair.clt);
+      std::array<double, 3> left, right;
+      StickOffsets(refs, drummer, left, right);
+      const std::string name = text(look.name, look.who);
+      const std::string variant = look.look ? text(look.look, base) : texts.outfit + " " + std::to_string(number);
+      std::vector<std::pair<std::string, std::string>> fields = {
+          {"id", prefix + "_" + base},
+          {"name", name + " (" + title + ", " + variant + ")"},
+          {"mesh", mesh},
+          {"body_skeleton", rocker},
+          {"body_skeleton2", drum_path},
+          {"skeleton_id", LowerAscii(prefix) + "_rocker_" + LowerAscii(base)},
+          {"stick_left", Fixed6(left)},
+          {"stick_right", Fixed6(right)},
+          {"like", like}};
+      if (!hair.clt.empty()) {
+        fields.insert(fields.end(), {{"cloth", mesh},
+                                     {"cloth_coll_skeleton", gh::kHairCollisionSkeleton},
+                                     {"cloth_coll_bones", hair.collision_bones}});
+        ++result.with_hair;
+      }
+      fields.insert(fields.end(),
+                    {{"game", id}, {"group", LowerAscii(look.who)}, {"group_name", name}, {"variant", variant}});
+      pack.Define(fields);
+      ++result.characters;
+    } catch (const std::runtime_error& e) {
+      result.skipped.push_back(std::string(look.desc_id) + ": " + e.what());
+    }
+  }
+  if (progress) progress(done, int(looks.size()));
+  result.bytes = pack.Finish();
+  if (result.characters == 0) throw Failure("no " + title + " character could be converted");
+  return result;
+}
+
 }  // namespace
 
 std::unique_ptr<SourceFiles> FolderSource(const std::filesystem::path& root) { return std::make_unique<Folder>(root); }
@@ -923,6 +1257,8 @@ const std::vector<SourceGameInfo>& SourceGames() {
   static const std::vector<SourceGameInfo> games = {
       {SourceGame::kGh3, "gh3", "Guitar Hero III: Legends of Rock", 0x415607F7},
       {SourceGame::kGhm, "ghm", "Guitar Hero: Metallica", 0x41560830},
+      {SourceGame::kGh5, "gh5", "Guitar Hero 5", 0x41560840},
+      {SourceGame::kBh, "bh", "Band Hero", 0x4156085C},
       {SourceGame::kGhvh, "ghvh", "Guitar Hero: Van Halen", 0x4156083D, "imported_band_look_ghvh", kGhvhBand},
   };
   return games;
@@ -935,6 +1271,11 @@ bool HasGame(const SourceFiles& files, SourceGame game) {
     case SourceGame::kGhm:
     case SourceGame::kGhvh:
       return files.Exists(kWtParts) && files.Exists(kWtSkeletons);
+    case SourceGame::kGh5:
+    case SourceGame::kBh:
+      // The same archives as WoR's: told apart by a look only that game has.
+      return files.Exists(kGh5RockerSkeletons) &&
+             SourceArchive(files, kGh5Pieces).Has(gh::Key(game == SourceGame::kBh ? kBhWitness : kGh5Witness));
   }
   return false;
 }
@@ -967,6 +1308,10 @@ ImportResult ImportCharacters(SourceGame game, const SourceFiles& files, const s
         break;
       case SourceGame::kGhvh:
         result = ImportWt(kGhvh, files, wor_archives, work, texts, progress, cancel);
+        break;
+      case SourceGame::kGh5:
+      case SourceGame::kBh:
+        result = ImportGh5(game, files, wor_archives, work, texts, progress, cancel);
         break;
     }
     const std::string toml =

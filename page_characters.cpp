@@ -169,6 +169,7 @@ void App::StartCharacterImport(SourceGame game, const std::filesystem::path& sou
   texts.outfit = t_.characters_outfit;
   texts.style = t_.characters_style;
   texts.zombie = t_.characters_zombie;
+  texts.language = language_;
   const std::filesystem::path wor = GameDataRoot(exe_dir_) / "data" / "pak" / "archive";
   const std::filesystem::path pack = ModsFolder(exe_dir_) / PackFolderName(info.game);
   CharacterImportJob* raw = job.get();

@@ -1,5 +1,6 @@
 // Characters imported from other Guitar Hero games into Warriors of Rock (game::kCharacterImport; GHWoRRecomp's
-// local_docs/87 and 89): the player's own files of the other game (an installed recomp, a disc image or a folder) are
+// local_docs/87, 89, 91, 92 and 95: GH III, GH Metallica, GH Van Halen, GH5 and Band Hero): the player's own files of
+// the other game (an installed recomp, a disc image or a folder) are
 // read, each character converted to WoR's formats and written as a mod pack of its own, Mods\imported-<game>\
 // (mod_packs.h), which the game loads at its start (GHWoRRecomp's src/imported_characters.cpp):
 //   files\data\pak\archive\cas_imported_<game>.pak.xen / .pab.xen   the pieces (skins, textures, skeletons, cloth,
@@ -30,6 +31,8 @@ class SourceFiles {
   virtual ~SourceFiles() = default;
   virtual bool Exists(std::string_view path) const = 0;
   virtual std::optional<std::vector<uint8_t>> Read(std::string_view path) const = 0;
+  // `size` bytes of a file from `offset` (an archive's file in GH5's 500 MB cas_pieces.pab): nullopt past its end.
+  virtual std::optional<std::vector<uint8_t>> ReadRange(std::string_view path, uint64_t offset, size_t size) const = 0;
   // Where they are, for the player (UTF-8).
   virtual std::string Describe() const = 0;
 };
@@ -39,7 +42,7 @@ std::unique_ptr<SourceFiles> FolderSource(const std::filesystem::path& root);
 std::unique_ptr<SourceFiles> DiscSource(const std::filesystem::path& image);
 
 // The source games, in the order the game's menu shows them (GHWoRRecomp's src/imported_characters.cpp kGames).
-enum class SourceGame { kGh3, kGhm, kGhvh };
+enum class SourceGame { kGh3, kGhm, kGh5, kBh, kGhvh };
 struct SourceGameInfo {
   SourceGame game;
   const char* id;     // the game's key in the files: cas_imported_<id>, Mods\imported-<id>
@@ -72,6 +75,9 @@ struct ImportTexts {
   std::string outfit = "Outfit";
   std::string style = "Style";
   std::string zombie = "Zombie";  // GH Metallica's zombie looks
+  // The launcher's language (an XLanguage id: 1 English, 3 German, 4 French, 5 Spanish, 6 Italian): GH5's and Band
+  // Hero's names and outfits are read from that language's texts of the player's game (qs*.pak).
+  uint32_t language = 1;
 };
 
 struct ImportResult {

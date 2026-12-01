@@ -52,6 +52,17 @@ games; `game::kCharacterImport`, needs `kHasModPacks`; a game without it needs n
   in the help (Y). The tables of parts and presets
   (`kGhvhParts`, `kGhvhPresets`) are names and numbers of the game's own scripts; the models come from the
   player's copy.
+- GH5 and Band Hero (2026-12-01, `SourceGame::kGh5` / `kBh`, `ImportGh5`): every full body WoR lacks or replaced (its
+  WoR twin lacks some of the look's material names), one per mesh: GH5 21 looks, Band Hero 37 (`kGh5Looks` /
+  `kBhLooks`, names and numbers of the games' scripts). Their skins are already in the GH5 layout; the GH5 -> WoR
+  step has four templates more (`628704FE`, `87BAF27A`, `652E79E8`, `97631405`) and `Gh5EyeCubeMaps` (an opaque eye
+  material's cube slot `DEC273CB` takes WoR's `7A3DD394`). Their own skeletons (the drummer one from
+  `ZONES/global.pak`, or made from the guitar one); moving hair and clothes, the hair alone when the clothes' nodes do
+  not fit before the skin's 4 KB boundary (`Gh5NodeRoom`). The names and outfits read from the player's game texts
+  in the launcher's language (`ImportTexts::language`, `qs*.pak`). `SourceFiles::ReadRange` reads an archive's file
+  from its place (a 500 MB `cas_pieces.pab`, from a folder or a disc image).
+- `gh::Unwrap`'s LZSS starts its window filled with spaces (0x20), as the game's decoder does, not zeros: 4 of
+  GH Metallica's skeletons (`global_rag_skel`) came out with some bytes different.
 - `thirdparty/stb/stb_image_write.h` (v1.16) for its deflate compressor. Texts in the five languages.
 
 ## 3.39.0
