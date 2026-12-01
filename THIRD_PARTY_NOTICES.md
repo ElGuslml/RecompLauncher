@@ -11,6 +11,9 @@ Files in this repository from other projects:
   as `SourceSans3-SemiBold.ttf`).
 - **nanosvg** (`thirdparty/nanosvg/`): https://github.com/memononen/nanosvg, Copyright (c) 2013-14 Mikko Mononen,
   zlib license (`thirdparty/nanosvg/LICENSE.txt`). It draws the launcher's icons and art.
+- **stb_image_write** (`thirdparty/stb/stb_image_write.h`, v1.16): https://github.com/nothings/stb, Copyright (c) 2017
+  Sean Barrett, MIT license or public domain (the file's end). Only its deflate compressor is used: the archives of
+  characters imported from other games (`character_import.cpp`).
 
 The launcher is also built with SDL 3 (zlib), Dear ImGui (MIT), toml++ (MIT) and stb (MIT or public domain), taken
 from the ReXGlue SDK's tree; their notices are the SDK's.
