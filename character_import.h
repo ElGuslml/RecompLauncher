@@ -69,6 +69,7 @@ struct ImportResult {
   bool ok = false;
   std::string error;                 // in English (the log), when not ok
   int characters = 0;                // the definitions written
+  int with_hair = 0;                 // of them with moving hair (a .clt, hair_cloth.h)
   std::vector<std::string> skipped;  // a look not converted and why (the log)
   uint64_t bytes = 0;                // the pack's size
 };

@@ -54,6 +54,7 @@ function(recomp_launcher_add target)
       "${dir}/character_import.cpp"
       "${dir}/gh_formats.cpp"
       "${dir}/gh_models.cpp"
+      "${dir}/hair_cloth.cpp"
       "${dir}/page_pipelines.cpp"
       "${dir}/pipelines.cpp"
       "${dir}/iso.cpp"

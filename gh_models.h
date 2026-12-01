@@ -36,6 +36,9 @@ std::vector<Mat4> Worlds(const Skeleton& s);
 // The bones' bind positions by name.
 std::map<uint32_t, std::array<double, 3>> BindPositions(const Skeleton& s);
 
+// WoR's 17 accessory bones' name keys (Bone_ACC_Head_01..09, _Torso_01..04, _Legs_01..04).
+const std::set<uint32_t>& AccessoryBones();
+
 // The bones a game's guitar and drummer skeletons of one character place differently (the instrument, the mic, IK).
 std::set<uint32_t> InstrumentBones(std::span<const uint8_t> guitar, std::span<const uint8_t> drummer);
 // A WoR skeleton for another game's character: the reference's (WoR's own skeleton of a character) names, parents

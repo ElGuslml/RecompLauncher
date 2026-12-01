@@ -266,8 +266,8 @@ void App::PollCharacters() {
         std::snprintf(text, sizeof(text), t_.characters_skipped, int(r.skipped.size()));
         characters_notice_ += std::string(" ") + text;
       }
-      Log("characters: %s: %d looks imported in %.1f s (%llu bytes), %d left out", info.name, r.characters, seconds,
-          (unsigned long long)r.bytes, int(r.skipped.size()));
+      Log("characters: %s: %d looks imported in %.1f s (%llu bytes), %d with moving hair, %d left out", info.name,
+          r.characters, seconds, (unsigned long long)r.bytes, r.with_hair, int(r.skipped.size()));
       character_pack_to_enable_ = PackFolderName(info.game);
     } else if (r.error == "cancelled") {
       characters_notice_ = t_.characters_cancelled;

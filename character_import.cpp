@@ -16,6 +16,7 @@
 
 #include "gh_formats.h"
 #include "gh_models.h"
+#include "hair_cloth.h"
 #include "iso.h"
 
 namespace launcher {
@@ -475,15 +476,17 @@ constexpr WtLook kGhvhLooks[] = {
     {"david_lee_roth_alt", "gh_rocker_male_dlralt", "DLR", "David Lee Roth", 2},
 };
 // A World Tour-era game: its id (SourceGames'), its short name in the characters' names, the prefix of its files and
-// ids, its looks. Both keep their characters in the same two archives.
+// ids, its looks, whether its looks get moving hair (hair_cloth.h). Both keep their characters in the same two
+// archives.
 struct WtGame {
   const char* id;
   const char* title;
   const char* prefix;
   std::span<const WtLook> looks;
+  bool hair;
 };
-constexpr WtGame kGhm{"ghm", "GH Metallica", "GHM", kGhmLooks};
-constexpr WtGame kGhvh{"ghvh", "GH Van Halen", "GHVH", kGhvhLooks};
+constexpr WtGame kGhm{"ghm", "GH Metallica", "GHM", kGhmLooks, true};
+constexpr WtGame kGhvh{"ghvh", "GH Van Halen", "GHVH", kGhvhLooks, false};
 constexpr const char* kWtParts = "DATA/PAK/CAS/cas_full_parts.pak.xen";
 constexpr const char* kWtSkeletons = "DATA/COMPRESSED/PAK/global_rag_skel.pak.xen";
 
@@ -527,8 +530,16 @@ ImportResult ImportWt(const WtGame& game, const SourceFiles& files, const std::f
     try {
       const gh::Skeleton skel = gh::ReadSkeleton(sk->second);
       const std::string like = refs.ClosestLike(skel, false);
-      const std::vector<uint8_t> wor_skin = gh::Gh5SkinToWor(gh::WtSkinToGh5(skin->second, gh::Key(base)));
+      const std::vector<uint8_t> gh5_skin = gh::WtSkinToGh5(skin->second, gh::Key(base));
+      std::vector<uint8_t> wor_skin = gh::Gh5SkinToWor(gh5_skin);
       const Skeletons built = BuildSkeletons(refs, like, skel);
+      // Its hair: a cloth from the head's accessory chains; the skin gets its Control_Hair node only with one (the
+      // node changes no mesh or vertex).
+      gh::HairCloth hair;
+      if (game.hair) {
+        hair = gh::MakeHairCloth(wor_skin, gh::ReadSkeleton(built.guitar));
+        if (!hair.clt.empty()) wor_skin = gh::Gh5SkinToWor(gh5_skin, gh::HairControlNode());
+      }
       const std::string mesh = "models\\" + prefix + "\\" + look.who + "\\" + base;
       const std::string rocker = "skeletons\\" + prefix + "_Rocker_" + base,
                         drum = "skeletons\\" + prefix + "_Drummer_" + base;
@@ -536,20 +547,27 @@ ImportResult ImportWt(const WtGame& game, const SourceFiles& files, const std::f
       pack.archive().Add(mesh + ".tex", tex->second);
       pack.archive().Add(rocker + ".ske", built.guitar);
       pack.archive().Add(drum + ".ske", built.drummer);
+      if (!hair.clt.empty()) pack.archive().Add(mesh + ".clt", hair.clt);
       const std::string variant = look.look ? texts.outfit + " " + std::to_string(look.look) : texts.zombie;
-      pack.Define({{"id", prefix + "_" + base},
-                   {"name", std::string(look.name) + " (" + game.title + ", " + variant + ")"},
-                   {"mesh", mesh},
-                   {"body_skeleton", rocker},
-                   {"body_skeleton2", drum},
-                   {"skeleton_id", LowerAscii(prefix) + "_rocker_" + LowerAscii(base)},
-                   {"stick_left", Fixed6(built.left)},
-                   {"stick_right", Fixed6(built.right)},
-                   {"like", like},
-                   {"game", game.id},
-                   {"group", LowerAscii(look.who)},
-                   {"group_name", look.name},
-                   {"variant", variant}});
+      std::vector<std::pair<std::string, std::string>> fields = {
+          {"id", prefix + "_" + base},
+          {"name", std::string(look.name) + " (" + game.title + ", " + variant + ")"},
+          {"mesh", mesh},
+          {"body_skeleton", rocker},
+          {"body_skeleton2", drum},
+          {"skeleton_id", LowerAscii(prefix) + "_rocker_" + LowerAscii(base)},
+          {"stick_left", Fixed6(built.left)},
+          {"stick_right", Fixed6(built.right)},
+          {"like", like}};
+      if (!hair.clt.empty()) {
+        fields.insert(fields.end(), {{"cloth", mesh},
+                                     {"cloth_coll_skeleton", gh::kHairCollisionSkeleton},
+                                     {"cloth_coll_bones", gh::HairCollisionBones()}});
+        ++result.with_hair;
+      }
+      fields.insert(fields.end(),
+                    {{"game", game.id}, {"group", LowerAscii(look.who)}, {"group_name", look.name}, {"variant", variant}});
+      pack.Define(fields);
       ++result.characters;
     } catch (const std::runtime_error& e) {
       result.skipped.push_back(std::string(look.mesh) + ": " + e.what());
