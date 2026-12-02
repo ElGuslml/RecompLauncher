@@ -1535,6 +1535,7 @@ void App::ControlsPage(const ImRect& rect) {
     } else {
       if (game::kHasMicrophones || game::kHasDrums) tips.push_back(t_.help_tip_part);
       if (KeyboardDrums(settings_.o)) tips.push_back(t_.help_tip_drum_kit);
+      if (KeyboardSings(settings_.o)) tips.push_back(t_.help_tip_pad_layout);
       tips.push_back(t_.mnk_hint);
       // Its play style (launcher 3.33, game::kHasGh3PadLayout): what each does; the strum switch only as a guitar.
       const bool keyboard_guitar = !KeyboardDrums(settings_.o) && !(game::kHasMicrophones && Sings(kKeyboardKey));
@@ -1583,6 +1584,8 @@ void App::ControlsPage(const ImRect& rect) {
       }
     } else if (KeyboardDrums(settings_.o)) {
       ResetDrumKeys(settings_.o, KeyboardFourLanes(settings_.o));
+    } else if (KeyboardSings(settings_.o)) {
+      ApplyPadLayout(settings_.o, 0);
     } else {
       ResetKeyboard(settings_.o);
     }

@@ -250,6 +250,11 @@ struct Options {
   // guitar's stay as they were: launcher_drums_keybind_* in the options file. While the keyboard is a drum kit
   // (gamepad_device_subtypes' keyboard=8) they are written as keybind_*, the guitar's as launcher_guitar_keybind_*.
   std::array<std::string, int(Bind::kCount)> drum_binds;
+  // The keyboard's keys while it is the singer's controller (game::kHasMicrophones, its Instrument on Vocals; launcher
+  // 3.41): an Xbox 360 controller's, apart from the guitar's and the drums' so that neither changes:
+  // launcher_pad_keybind_* in the options file, written as keybind_* while the keyboard sings (the guitar's then as
+  // launcher_guitar_keybind_*). The Keyboard page's Layout row fills them from kPadLayouts.
+  std::array<std::string, int(Bind::kCount)> pad_binds;
 
   // The controllers' buttons moved to other Xbox 360 controls: the SDK's gamepad_remap (recomp change 36: one layout
   // per type of controller, as launchers before 3.4 wrote them) and gamepad_device_remap (change 59: one per
@@ -359,6 +364,18 @@ bool DrumKeysAreDefault(const Options& o, bool four_lanes);
 // The keyboard playing drums with the other kit's default keys gets its own kit's (the kit chosen again after the
 // guitar, or an options file written by hand).
 void FitDrumKeys(Options& o);
+// The keyboard as the singer's controller (game::kHasMicrophones, its Instrument on Vocals; launcher 3.41).
+bool KeyboardSings(const Options& o);
+// The keyboard's layouts as an Xbox 360 controller (launcher 3.41): a name for the texts and each control's keys, in
+// Bind's order; the first is the default. The Keyboard page's Layout row while the keyboard sings applies one to
+// pad_binds; PadLayoutOf says which one they are, -1 for keys of the player's own.
+struct PadLayout {
+  const char* id;
+  std::array<const char*, int(Bind::kCount)> keys;
+};
+extern const std::vector<PadLayout> kPadLayouts;
+int PadLayoutOf(const Options& o);
+void ApplyPadLayout(Options& o, int layout);
 
 // --- The game's base settings and the options file ---
 

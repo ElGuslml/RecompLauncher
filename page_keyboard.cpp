@@ -39,6 +39,14 @@ const std::vector<game::GameControlGroup>& KeyboardControls(uint32_t language) {
   }
 }
 
+// The keyboard as the singer's controller (game::kHasMicrophones, its Instrument on Vocals, 3.41): no instrument's
+// functions, an Xbox 360 controller's controls in their groups, as for a game without functions of its own. The
+// singer sings into the microphone and needs the controller for the menus only.
+const std::vector<game::GameControlGroup>& NoFunctions() {
+  static const std::vector<game::GameControlGroup> none;
+  return none;
+}
+
 constexpr uint8_t kShift = 1;
 constexpr uint8_t kCtrl = 2;
 constexpr uint8_t kAlt = 4;
@@ -295,6 +303,7 @@ ImU32 SwatchOf(Bind bind) {
 void App::StartListening(int bind, int slot) {
   listen_bind_ = bind;
   listen_slot_ = slot;
+  listen_started_ = std::chrono::steady_clock::now();
   held_modifiers_ = 0;
   modifier_pressed_ = false;
   modifier_first_ = SDL_SCANCODE_UNKNOWN;
@@ -350,8 +359,10 @@ void App::Assign(std::string token) {
 }
 
 const char* App::BindName(int bind) {
+  const bool sings = game::kHasMicrophones && Sings(kKeyboardKey);
   const std::vector<game::GameControlGroup>& groups =
       KeyboardDrums(settings_.o) ? game::GameDrumControlsFor(language_, KeyboardFourLanes(settings_.o))
+      : sings                    ? NoFunctions()
                                  : KeyboardControls(language_);
   for (const game::GameControlGroup& group : groups) {
     for (const game::GameControl& control : group.controls) {
@@ -393,8 +404,10 @@ bool App::OnKeyCapture(const SDL_Event& event) {
       if (event.key.repeat) {
         return true;
       }
+      // Escape is a key like any other (3.41, Gustavo: "quiero que me dejes asignar ESC"): a game's Start, or B. The
+      // assignment is cancelled by waiting (kListenTimeout) or B on a controller.
       if (event.key.scancode == SDL_SCANCODE_ESCAPE) {
-        StopListening();
+        Assign(prefix() + "Escape");
         return true;
       }
       if (uint8_t bit = ModifierBit(event.key.scancode)) {
@@ -449,6 +462,7 @@ float App::KeyRows(ImVec2 origin, float width) {
   bool changed = false;
   float y = origin.y;
   constexpr float kRow = kMappingRow;
+  if (listen_bind_ >= 0 && std::chrono::steady_clock::now() - listen_started_ > kListenTimeout) StopListening();
   // A group's title (launcher 3.18: a plain label, "the mockup's .msec"), 16 dp above it and 6 under.
   constexpr Type kGroup{Font::kSemiBold, 14};
   auto group = [&](const char* title) {
@@ -485,8 +499,9 @@ float App::KeyRows(ImVec2 origin, float width) {
     }
     y += Px(kRow);
   }
-  // The frets' strum: not for drums, nor on Guitar Hero III's layout, which has no strum.
-  if (*game::kKeyboardTapTarget && own.keyboard_tap_title && !drums && !gh3) {
+  // The frets' strum: guitar only (not drums, not the singer's controller), nor on Guitar Hero III's layout, which
+  // has no strum.
+  if (*game::kKeyboardTapTarget && own.keyboard_tap_title && keyboard_guitar && !gh3) {
     switch_row("##tap", own.keyboard_tap_title, &o.keyboard_tap);
   }
   // What the keyboard's controller plays (page_microphone.cpp): the instrument, drums or the vocals; drums' kit.
@@ -495,6 +510,30 @@ float App::KeyRows(ImVec2 origin, float width) {
   }
   if (drums) {
     y += KitRow(ImVec2(origin.x, y), width, kKeyboardKey, false);
+  }
+  // The singer's controller (3.41): its keys from one of kPadLayouts, or the player's own (the last value then, which
+  // picks nothing).
+  if (KeyboardSings(o)) {
+    const auto name = [&](const PadLayout& layout) -> const char* {
+      const std::string_view id = layout.id;
+      return id == "recommended" ? t_.pad_layout_recommended
+             : id == "menus"     ? t_.pad_layout_menus
+             : id == "pcsx2" ? t_.pad_layout_pcsx2
+             : id == "retro" ? t_.pad_layout_retro
+             : id == "xenia" ? t_.pad_layout_xenia
+                             : layout.id;
+    };
+    std::vector<std::string> names;
+    for (const PadLayout& layout : kPadLayouts) names.push_back(name(layout));
+    const int current = PadLayoutOf(o);
+    if (current < 0) names.push_back(t_.pad_layout_custom);
+    const int picked = SelectorRow("pad_layout", ImVec2(origin.x, y), width, t_.pad_layout, names,
+                                   current < 0 ? int(names.size()) - 1 : current);
+    if (picked >= 0 && size_t(picked) < kPadLayouts.size() && picked != current) {
+      ApplyPadLayout(o, picked);
+      changed = true;
+    }
+    y += Px(kMappingRow);
   }
   std::array<std::string, int(Bind::kCount)>& binds = KeyBinds();
 
@@ -509,8 +548,10 @@ float App::KeyRows(ImVec2 origin, float width) {
     std::vector<Row> rows;
   };
   std::vector<Group> groups;
-  const std::vector<game::GameControlGroup>& functions =
-      drums ? game::GameDrumControlsFor(language_, KeyboardFourLanes(o)) : KeyboardControls(language_);
+  const bool sings = game::kHasMicrophones && Sings(kKeyboardKey);
+  const std::vector<game::GameControlGroup>& functions = drums   ? game::GameDrumControlsFor(language_, KeyboardFourLanes(o))
+                                                         : sings ? NoFunctions()
+                                                                 : KeyboardControls(language_);
   if (functions.empty()) {
     auto range = [](const char* title, Bind first, Bind last) {
       Group group{title, {}};
