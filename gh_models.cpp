@@ -693,6 +693,29 @@ std::set<uint32_t> InstrumentBones(Span guitar, Span drummer) {
   return out;
 }
 
+int TakeLocalBones(std::vector<uint8_t>& skeleton, const Skeleton& reference, std::span<const char* const> bones) {
+  const Skeleton own = ReadSkeleton(skeleton);
+  const auto oidx = IndexOf(own.names), ridx = IndexOf(reference.names);
+  int changed = 0;
+  for (const char* bone : bones) {
+    const auto o = oidx.find(Key(bone));
+    const auto r = ridx.find(Key(bone));
+    if (o == oidx.end() || r == ridx.end()) continue;
+    double d = 0;
+    for (int k = 0; k < 4; ++k) {
+      d = std::max(d, std::fabs(own.t[o->second][k] - reference.t[r->second][k]));
+      d = std::max(d, std::fabs(own.q[o->second][k] - reference.q[r->second][k]));
+    }
+    if (d <= 1e-4) continue;
+    for (int k = 0; k < 4; ++k) {
+      PutBEF(skeleton, own.offsets[6] + 16 * size_t(o->second) + 4 * k, float(reference.t[r->second][k]));
+      PutBEF(skeleton, own.offsets[7] + 16 * size_t(o->second) + 4 * k, float(reference.q[r->second][k]));
+    }
+    ++changed;
+  }
+  return changed;
+}
+
 // WoR's 17 accessory bones (Bone_ACC_Head_01..09, _Torso_01..04, _Legs_01..04): the games of WoR's family hang
 // their hair, coats and straps from them, each character's chains from its own bones (World Tour-era: the head, the
 // jaw, the chest, a palm, a thigh), while many WoR skeletons park them all under the pelvis.

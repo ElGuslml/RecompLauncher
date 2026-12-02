@@ -36,6 +36,10 @@ std::vector<Mat4> Worlds(const Skeleton& s);
 // The bones' bind positions by name.
 std::map<uint32_t, std::array<double, 3>> BindPositions(const Skeleton& s);
 
+// `skeleton` (a .ske's bytes) with the named bones' local translation and rotation taken from `reference` (a
+// skeleton of the same family, the bones by name) where they differ; every other byte as it is. The count changed.
+int TakeLocalBones(std::vector<uint8_t>& skeleton, const Skeleton& reference, std::span<const char* const> bones);
+
 // WoR's 17 accessory bones' name keys (Bone_ACC_Head_01..09, _Torso_01..04, _Legs_01..04).
 const std::set<uint32_t>& AccessoryBones();
 

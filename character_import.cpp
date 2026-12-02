@@ -969,6 +969,43 @@ constexpr Gh5Look kBhLooks[] = {
     {"Vbot", "models/GH_Rockers/VBot/VBot", "GH_Rocker_Casey_5", "VBot", 0x24F300AB, 0, nullptr, true},
     {"Silhouette_Gold", "models/gh_rockers/silhouette_gold", "GH_Rocker_Male", "Silhouette_Gold", 0xA6B94703, 0, nullptr, false},
 };
+// What a look's CAS_Full_Body entry in its own game says that WoR's like body may say otherwise (GH5's and Band
+// Hero's scripts\create_a_rocker\car_rocker_full_body.qb): large hands (Axel, Lars) and the heels' difference
+// animation (diff_anim, GH_Rocker_<diff_anim>: WoR has every one these name). Written for every look, so the like's
+// own never stays (Pandora's heels on Band Hero's Luna Bleue, none on Shirley Manson's). Not GH5's left-handed Kurt
+// (KurtCobainLefty, lefty = 1): WoR plays a left-handed guitarist with strums it does not have (GH_Male_GL_*), and the
+// character was not drawn (2026-12-02); local_docs/95-gh5-bh-characters.md.
+struct Gh5BodyFields {
+  bool large_hands = false;
+  const char* diff_anim = nullptr;
+};
+Gh5BodyFields BodyFields(bool bh, std::string_view desc) {
+  struct Row {
+    const char* desc;
+    Gh5BodyFields fields;
+  };
+  static constexpr Row kGh5[] = {
+      {"Lars_1", {true, nullptr}},  {"Lars_2", {true, nullptr}},
+      {"Casey_1", {false, "female_heels_high_d"}}, {"Casey_2", {false, "female_heels_highplat_d"}},
+      {"Pandora_1", {false, "female_heels_high_d"}}, {"Pandora_2", {false, "female_heels_high_d"}},
+      {"Axel_1", {true, nullptr}},  {"Axel_2", {true, nullptr}},
+      {"ShirleyManson", {false, "female_heels_high_d"}},
+  };
+  static constexpr Row kBh[] = {
+      {"Casey_1", {false, "female_heels_high_d"}},  {"Casey_3", {false, "female_heels_high_d"}},
+      {"Midori_1", {false, "female_heels_high_d"}}, {"Midori_3", {false, "female_heels_high_d"}},
+      {"Pandora_1", {false, "female_heels_med_d"}}, {"Pandora_2", {false, "female_heels_high_d"}},
+      {"Axel_1", {true, nullptr}},                  {"Axel_2", {true, nullptr}},
+      {"Axel_3", {true, nullptr}},                  {"TaylorSwift", {false, "female_heels_med_d"}},
+      {"TaylorSwift2", {false, "female_heels_med_d"}}, {"TonyKanal", {false, "female_heels_med_d"}},
+      {"Vbot", {false, "female_heels_high_d"}},
+  };
+  for (const Row& r : bh ? std::span<const Row>(kBh) : std::span<const Row>(kGh5)) {
+    if (desc == r.desc) return r.fields;
+  }
+  return {};
+}
+
 constexpr const char* kGh5Pieces = "DATA/pak/archive/cas_pieces";
 constexpr const char* kGh5Global = "DATA/pak/archive/cas_globalarchive";
 constexpr const char* kGh5RockerSkeletons = "DATA/compressed/PAK/global_rag_skel_boot.pak.xen";
@@ -1108,6 +1145,7 @@ ImportResult ImportGh5(SourceGame game, const SourceFiles& files, const std::fil
     if (progress) progress(done, int(looks.size()));
     ++done;
     const int number = ++looks_of[look.who];
+    const Gh5BodyFields body = BodyFields(bh, look.desc_id);
     const std::string skeleton = look.skeleton;
     auto guitar = skeletons.find(gh::Key(skeleton));
     if (guitar == skeletons.end()) {
@@ -1129,6 +1167,13 @@ ImportResult ImportGh5(SourceGame game, const SourceFiles& files, const std::fil
       const gh::Skeleton skel = gh::ReadSkeleton(guitar->second);
       const std::string like =
           look.twin && refs.presets.count(look.twin) ? std::string(look.twin) : refs.ClosestLike(skel, look.female);
+      // The mic stand's height and angle as WoR's (GH5's Johnny Cash and Matt Bellamy sing while they play: their
+      // stand is lower and tilted, and the hands' IK slaves hang from its mic, so in the band lobby, with no
+      // instrument animated, their left hand reached for it; 2026-12-02, Gustavo's eye). Every other look's are
+      // already WoR's.
+      static constexpr const char* kMicStand[] = {"Bone_Mic_Adjust_Height", "Bone_Mic_Adjust_Angle"};
+      std::vector<uint8_t> guitar_ske = guitar->second;
+      gh::TakeLocalBones(guitar_ske, refs.presets.at(like).skeleton, kMicStand);
       std::vector<uint8_t> drummer;
       auto drum = skeletons.find(gh::Key("GH_Drummer_" + skeleton.substr(std::string("GH_Rocker_").size())));
       if (drum != skeletons.end()) {
@@ -1163,7 +1208,7 @@ ImportResult ImportGh5(SourceGame game, const SourceFiles& files, const std::fil
                         drum_path = "skeletons\\" + prefix + "_Drummer_" + base;
       pack.archive().Add(mesh + ".skin", wor_skin);
       pack.archive().Add(mesh + ".tex", *tex);
-      pack.archive().Add(rocker + ".ske", guitar->second);
+      pack.archive().Add(rocker + ".ske", guitar_ske);
       pack.archive().Add(drum_path + ".ske", drummer);
       if (!hair.clt.empty()) pack.archive().Add(mesh + ".clt", hair.clt);
       std::array<double, 3> left, right;
@@ -1179,7 +1224,9 @@ ImportResult ImportGh5(SourceGame game, const SourceFiles& files, const std::fil
           {"skeleton_id", LowerAscii(prefix) + "_rocker_" + LowerAscii(base)},
           {"stick_left", Fixed6(left)},
           {"stick_right", Fixed6(right)},
-          {"like", like}};
+          {"like", like},
+          {"large_hands", body.large_hands ? "1" : "0"},
+          {"diff_anim", body.diff_anim ? body.diff_anim : "none"}};
       if (!hair.clt.empty()) {
         fields.insert(fields.end(), {{"cloth", mesh},
                                      {"cloth_coll_skeleton", gh::kHairCollisionSkeleton},

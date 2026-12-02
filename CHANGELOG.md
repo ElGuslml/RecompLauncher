@@ -16,6 +16,12 @@ The Characters section (GH Warriors of Rock):
   from its place (a 500 MB `cas_pieces.pab`, from a folder or a disc image).
 - `gh::Unwrap`'s LZSS starts its window filled with spaces (0x20), as the game's decoder does, not zeros: 4 of
   GH Metallica's skeletons (`global_rag_skel`) came out with some bytes different.
+- GH5's and Band Hero's looks with their own large hands and heels (2026-12-02, `BodyFields`): `large_hands=0|1` and
+  `diff_anim=<name>|none` from their games' `CAS_Full_Body`, written for every look (the game used its WoR like's:
+  Shirley Manson, Casey and Midori without heels, Band Hero's Pandora Luna Bleue with Pandora's). GH5's left-handed
+  Kurt Cobain is not imported: WoR lacks GH5's left-handed strums and he was not drawn.
+- Johnny Cash's and Matt Bellamy's mic stand as WoR's (`gh::TakeLocalBones`): GH5 sets it lower and tilted for them,
+  the hands' IK slaves hang from its mic, and in the band lobby their left hand reached for it.
 
 ## 3.42.0
 
