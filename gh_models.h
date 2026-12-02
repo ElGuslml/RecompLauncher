@@ -1,0 +1,72 @@
+// Characters' skeletons and meshes between Guitar Hero games (character_import.cpp): GH III's .skin to the GH5 layout
+// and the GH5 layout to Warriors of Rock's, a WoR skeleton (.ske) for another game's character. Our own reading of the
+// formats (GHWoRRecomp's local_docs/87, "Step 1" to "Step 3"; its Python prototype gh3_to_wor.py, gh3_skin.py and
+// skin_gh5_to_wor.py, which these follow step by step). Errors are thrown as std::runtime_error.
+
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <map>
+#include <set>
+#include <span>
+#include <vector>
+
+namespace gh {
+
+// A 4x4 matrix in the games' row-vector convention (the translation in the last row).
+struct Mat4 {
+  double m[4][4] = {};
+  static Mat4 Identity();
+  Mat4 operator*(const Mat4& b) const;
+  Mat4 Inverse() const;  // LU with partial pivoting
+};
+
+// A .ske: its bones' name keys, their parents' (by name; the root its own or none), and each bone's local
+// translation and rotation (a quaternion x, y, z, w) as the file holds them.
+struct Skeleton {
+  int count = 0;
+  uint32_t offsets[8] = {};
+  std::vector<uint32_t> names, parents;
+  std::vector<std::array<double, 4>> t, q;
+};
+Skeleton ReadSkeleton(std::span<const uint8_t> ske);
+// Each bone's bind pose in the world (parents first, as the files order them).
+std::vector<Mat4> Worlds(const Skeleton& s);
+// The bones' bind positions by name.
+std::map<uint32_t, std::array<double, 3>> BindPositions(const Skeleton& s);
+
+// WoR's 17 accessory bones' name keys (Bone_ACC_Head_01..09, _Torso_01..04, _Legs_01..04).
+const std::set<uint32_t>& AccessoryBones();
+
+// The bones a game's guitar and drummer skeletons of one character place differently (the instrument, the mic, IK).
+std::set<uint32_t> InstrumentBones(std::span<const uint8_t> guitar, std::span<const uint8_t> drummer);
+// A WoR skeleton for another game's character: the reference's (WoR's own skeleton of a character) names, parents
+// and the bones the character lacks or `from_ref` names; every other bone where the character has it in the world.
+// An accessory bone (Bone_ACC_*) the character has keeps the character's own parent.
+std::vector<uint8_t> BuildSkeleton(const Skeleton& character, std::span<const uint8_t> reference,
+                                   const std::set<uint32_t>& from_ref);
+
+// GH III's character .skin in the GH5 layout: its materials mapped to WoR's templates, its vertices' bones to the
+// WoR skeleton's (`wor_bones`, by name), its strips to triangle lists; `node_key` the scene node's name.
+// `white_vertex_colour`: GH III's baked shading in the vertex colours made white (WoR's shaders multiply it).
+std::vector<uint8_t> Gh3SkinToGh5(std::span<const uint8_t> skin, const Skeleton& gh3_skeleton,
+                                  const std::vector<uint32_t>& wor_bones, uint32_t node_key,
+                                  bool white_vertex_colour = true);
+// A World Tour-era character .skin (GH Metallica's, unwrapped: its materials at 0x20) in the GH5 layout: its materials
+// with WoR's parameters, its records in GH5's layout, stream A to the colour and the first UV set; the skinning groups
+// (the band skeleton's 128 bones, in WoR's order) and the triangle lists as they are; `node_key` the node's name.
+std::vector<uint8_t> WtSkinToGh5(std::span<const uint8_t> skin, uint32_t node_key);
+// A World Tour-era instrument part (GH Van Halen's: every vertex rigid on Bone_Guitar_Body) in the GH5 layout, as
+// WoR's own skinned instrument parts: the source node's key, the vertex colours kept (WoR's instrument shaders multiply
+// by them), a chrome (4D7335F8) record's two UV sets too (GHWoRRecomp's local_docs/94, vh_to_wor.skinned).
+std::vector<uint8_t> WtInstrumentToGh5(std::span<const uint8_t> part);
+// A World Tour-era instrument part's .tex as WoR's instruments have theirs: each 1_5_5_5 texture (the painted
+// diffuse) read with its alpha a constant 1 (the fetch constant's swizzle 0x60A -> 0xA0A, as all 631 of WoR's), since
+// WoR's instrument shaders use that alpha and GH Van Halen's 1-bit alpha is mostly 0 (a black guitar otherwise).
+std::vector<uint8_t> WtInstrumentTex(std::span<const uint8_t> tex);
+// A .skin in the GH5 layout (GH5's, Band Hero's, Gh3SkinToGh5's or WtSkinToGh5's) in WoR's; `extra_nodes` WoR node
+// records (0x60 each) after the skin's own (a cloth's control nodes).
+std::vector<uint8_t> Gh5SkinToWor(std::span<const uint8_t> skin, std::span<const uint8_t> extra_nodes = {});
+
+}  // namespace gh

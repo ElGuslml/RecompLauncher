@@ -322,6 +322,11 @@ inline constexpr bool kSpeakerChoice = false;
 // each switched on or off, written to Mods\enabled.txt, which the game reads to mount them over its files (the SDK's
 // game_data_overlays). False: no section, and nothing is read or written.
 inline constexpr bool kHasModPacks = false;
+// The Mods tab's Characters section (launcher next, character_import.h): characters of the player's other Guitar Hero
+// games (an installed recomp, a disc image or a folder) converted into the game's formats as a mod pack each
+// (Mods\imported-<game>), every character and look switched on or off (imported_characters_off). Needs kHasModPacks.
+// False: no section, and the options file gains no key.
+inline constexpr bool kCharacterImport = false;
 }  // namespace defaults
 using namespace defaults;
 

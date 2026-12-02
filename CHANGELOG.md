@@ -2,6 +2,58 @@
 
 The launcher's versions (`launcher_version.h`). Each game shows its own version beside it.
 
+## 3.42.0
+
+The Mods tab's **Characters** section (2026-11-30, GH Warriors of Rock: characters of the player's other Guitar Hero
+games; `game::kCharacterImport`, needs `kHasModPacks`; a game without it needs no change):
+- `character_import.h`: the other game's files from an installed recomp (found through the profile store: its
+  launcher's `assets\`, or a development build's repository), a disc image (`iso.h`) or a game folder (its
+  `default.xex`); GH III's cast converted into the game's formats (`gh_formats`, `gh_models`: GH paks and WoR's
+  archives, skeletons, GH III's skins through the GH5 layout to WoR's) and written as a mod pack of its own,
+  `Mods\imported-<game>` (beside it first, put in place once whole), switched on.
+- `page_characters.cpp`: one list, as the DLC page's (Gustavo, 2026-12-01: the cards above the list left it too
+  little room): a row per source game (found or not, imported looks, Choose…, Import, Delete with its question,
+  the progress and Cancel, and the switch for all its looks, which also switches its pack on when Mods > Packs
+  has it off), folded at first; opened (A), its characters, each with its looks' count and a switch for all of
+  them (X), opened to a switch per look. The looks switched off are `Options::imported_off`, written as
+  `imported_characters_off` (`|` between ids), which the game reads at its start.
+- Play waits for an import still running; closing the launcher cancels it.
+- Sources: GH III (70 looks), GH Metallica (16 looks: its "GZ" skins and "LZSS" skeletons unwrapped, the World
+  Tour-era skin through the GH5 layout) and GH Van Halen (8 looks, the same World Tour-era reader: stream A's first UV
+  set after the colour and the format's fourth word, GH5's SkinShaderEnvMap_Mask_VertexColor list); a title per game
+  over the characters when there are two.
+- A converted skeleton keeps the source game's parent for its accessory bones (Bone_ACC_*): GH Metallica's and
+  GH Van Halen's hair hangs from the head (it hung from the WoR body's pelvis and followed the hips).
+- `hair_cloth`: GH Metallica's and GH Van Halen's looks get moving hair, a WoR cloth file (.clt) made from each one's own skin and
+  skeleton: particles from the vertices on the head's accessory chains every 2.5 cm, pinned on the scalp; edges
+  to their neighbours; a wall box a free particle on the body's surface under it (the hair never goes into the
+  shoulders, chest or back); each hair vertex wrapped on its 3 nearest particles. The skin gets its Control_Hair
+  node and the definitions `cloth`, `cloth_coll_skeleton`, `cloth_coll_bones` (GH Warriors of Rock reads them).
+  No cloth when every particle is on the scalp (nothing would move: GH Van Halen's David Lee Roth 1).
+- Clothes too (`MakeHairCloth`'s `clothes`): the chains hanging from the torso (a pendant, a chain) and from the
+  legs (King Diamond's coat) become the cloth's Control_Torso and Control_Leg pieces when they carry clothes (30
+  vertices at least, a quarter of them at 0.5 or more on the chain; weaker ones are the body's own sway and stay
+  rigid). Pinned where the vertex is mostly on the body, its blend its share on the body, its walls at its own
+  level (clothes do not lie in the body at bind). A mesh moves with one piece; the skin gets a node a piece and the
+  definitions a collision list a piece. The first mesh's third stream leaves room for 4 nodes (King Diamond's 3
+  did not fit before the 4 KB boundary).
+- GH Van Halen's guitars and basses (2026-12-01): the 71 part models of its 9 guitars and 3 basses (its four CAS
+  paks) go into its pack (`WtInstrumentToGh5`: every vertex rigid on Bone_Guitar_Body, the vertex colours kept,
+  WoR's instrument shaders multiply by them; a chrome record's two UV sets; `WtInstrumentTex`: each painted
+  1_5_5_5 diffuse read with alpha 1, as all of WoR's), with `[instrument]` (a part: its array, id, mesh, a body's
+  parts, a bridge's string placement) and `[instrument_preset]` (a whole instrument) definitions, and its looks
+  play the Red Frankenstrat and the Blue Bass (`guitar=` / `bass=`); the Characters page reads only the `[character]` blocks as looks. Its 28 songs with a band as `[song]` blocks (title and artist keys, the members,
+  Eddie's guitar in each: `kGhvhSongs`), read by the game's auto-assignment of characters to their songs; each
+  GH Metallica and GH Van Halen look says which band it belongs to (`look=` 1, 2 or zombie: the game's own, its
+  alternate, its zombie band), so the game can give a song the band in another look. Under GH Van Halen's row, a row
+  of values "Band in its songs" (`SourceGameInfo::band_cvar`, `imported_band_look_ghvh`): Off, the players' own
+  characters (the default), Normal or Young (its alternate band), as Settings' rows (A, then left and right; the
+  arrows with the mouse; `ui::ArrowButton`, moved from page_settings.cpp), in the five languages, with a paragraph
+  in the help (Y). The tables of parts and presets
+  (`kGhvhParts`, `kGhvhPresets`) are names and numbers of the game's own scripts; the models come from the
+  player's copy.
+- `thirdparty/stb/stb_image_write.h` (v1.16) for its deflate compressor. Texts in the five languages.
+
 ## 3.41.0
 
 The keyboard as the singer's controller (2026-11-29, Rock Band 2, Gustavo: with Vocals chosen, no guitar's frets,

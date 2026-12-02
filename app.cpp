@@ -109,6 +109,7 @@ bool App::Busy() const {
          dlc_install_.Get().state == DlcInstall::State::kRunning || mic_meter_.stream || preparing_ ||
          mod_packs_scan_.valid() || mod_pack_adding_.valid() ||
          mod_pack_preparation_.Get().state == ModPackPreparation::State::kRunning ||
+         character_scan_.valid() || character_import_ ||
          (game::kHighwayPreview && page_ == Page::kModsHighway) ||
          launcher::GameInputStatus() == launcher::GameInputState::kInstalling ||
          (installing_ && (iso_check_.valid() || extraction_.Get().state == Extraction::State::kRunning));
@@ -142,6 +143,7 @@ std::string App::BusyReasons() const {
   add(mod_packs_scan_.valid() || mod_pack_adding_.valid() ||
           mod_pack_preparation_.Get().state == ModPackPreparation::State::kRunning,
       "the mod packs");
+  add(character_scan_.valid() || character_import_, "the imported characters");
   add(mic_meter_.stream != nullptr, "the microphone's meter");
   add(preparing_, "compiling shaders");
   add(launcher::GameInputStatus() == launcher::GameInputState::kInstalling, "GameInput's installer");
@@ -356,7 +358,8 @@ void App::StartingOverlay(ImVec2 size) {
 const char* PageName(Page page) {
   static const char* const kNames[] = {
       "Play",           "DLC",           "Achievements",      "Mods: Highway",   "Mods: Gameplay",
-      "Mods: Stage",    "Mods: Sound",   "Mods: Tools",       "Mods: Packs",     "Controls",
+      "Mods: Stage",    "Mods: Sound",   "Mods: Tools",       "Mods: Packs",     "Mods: Characters",
+      "Controls",
       "Settings: Display",
       "Settings: Graphics", "Settings: Effects", "Settings: Audio", "Settings: Game", "Settings: Online",
       "Settings: Updates",
@@ -386,6 +389,13 @@ void App::WaitForTasks() {
   wait(profile_games_loading_, "the profile's games");
   wait(mod_packs_scan_, "the Mods folder's reading");
   wait(mod_pack_adding_, "a mod pack's addition");
+  wait(character_scan_, "the imported characters' reading");
+  // An import stops between two looks, nothing of it left in the Mods folder.
+  if (character_import_) {
+    Log("closing: the characters' import cancelled");
+    character_import_->cancel = true;
+    wait(character_import_->result, "the characters' import");
+  }
   // A preparation stops between its reads and writes, its file left unwritten.
   if (mod_pack_preparation_.Get().state == ModPackPreparation::State::kRunning) {
     Log("closing: a mod pack's preparation cancelled");
@@ -465,6 +475,7 @@ void App::FrameContents(ImVec2 size) {
   PollUpdates();
   PollDlc();
   PollModPacks();
+  PollCharacters();
   ImGuiViewport* viewport = ImGui::GetMainViewport();
   ImGui::SetNextWindowPos(viewport->Pos);
   ImGui::SetNextWindowSize(size);
@@ -539,6 +550,7 @@ void App::FrameContents(ImVec2 size) {
     case Page::kModsSound:
     case Page::kModsTools:
     case Page::kModsPacks:
+    case Page::kModsCharacters:
     case Page::kDisplay:
     case Page::kGraphics:
     case Page::kEffects:
@@ -662,7 +674,9 @@ void App::FrameContents(ImVec2 size) {
   }
   // Not while the Mods folder is read or a pack added: the game would read enabled.txt before the reading cleans it,
   // or mount a pack being replaced. Play waits for them (PollModPacks starts it), the Play page saying so.
-  if (game::kHasModPacks && result_ == Result::kPlay && (mod_packs_scan_.valid() || mod_pack_adding_.valid())) {
+  // An import of characters too: its pack is put in place at its end.
+  if (game::kHasModPacks && result_ == Result::kPlay &&
+      (mod_packs_scan_.valid() || mod_pack_adding_.valid() || character_import_)) {
     result_ = Result::kNone;
     if (!play_after_mod_packs_) Log("Play: waiting for the mod packs (the folder's reading or a pack's addition)");
     play_after_mod_packs_ = true;

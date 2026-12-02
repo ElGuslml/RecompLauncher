@@ -29,6 +29,7 @@
 #include "dlc.h"
 #include "highway.h"
 #include "install.h"
+#include "character_import.h"
 #include "mod_packs.h"
 #include "picture.h"
 #include "pipelines.h"
@@ -57,16 +58,17 @@ void OpenFolder(const std::filesystem::path& folder);
 // kProfiles, the others follow from it.
 // Launcher 3.30 (Gustavo's "mods-galeria" mockup): Mods is a tab of its own, its sections kModsHighway to kModsTools,
 // and Updates the Settings tab's last category. Launcher next: kModsPacks, the mod packs, only when the game has them
-// (game::kHasModPacks).
+// (game::kHasModPacks); kModsCharacters, the characters imported from other games (game::kCharacterImport).
 enum class Page : int {
-  kPlay, kDlc, kAchievements, kModsHighway, kModsGameplay, kModsStage, kModsSound, kModsTools, kModsPacks, kControls,
+  kPlay, kDlc, kAchievements, kModsHighway, kModsGameplay, kModsStage, kModsSound, kModsTools, kModsPacks,
+  kModsCharacters, kControls,
   kDisplay, kGraphics, kEffects, kAudio, kGame, kOnline, kUpdates,
   kProfiles, kProfile, kProfileGame, kProfileEdit, kCount
 };
 // The Settings tab's categories, kDisplay to kUpdates.
 inline constexpr bool IsSettingsPage(Page page) { return page >= Page::kDisplay && page <= Page::kUpdates; }
-// The Mods tab's sections, kModsHighway to kModsPacks.
-inline constexpr bool IsModsPage(Page page) { return page >= Page::kModsHighway && page <= Page::kModsPacks; }
+// The Mods tab's sections, kModsHighway to kModsCharacters.
+inline constexpr bool IsModsPage(Page page) { return page >= Page::kModsHighway && page <= Page::kModsCharacters; }
 // A page's name, for the log.
 const char* PageName(Page page);
 
@@ -365,7 +367,7 @@ class App {
   ImGuiID header_focus_ = 0;   // the header's control up from the page reaches: the current tab, or the avatar
   std::vector<ImGuiID> header_items_;  // the header's controls (tabs, Donate, avatar), this frame
   ImGuiID category_focus_ = 0; // the Settings tab's current category button
-  int settings_row_[12] = {};  // the row in focus in each Mods section and Settings category (its help shows)
+  int settings_row_[16] = {};  // the row in focus in each Mods section and Settings category (its help shows)
   std::string settings_row_id_;  // the id of that row on the page shown (the footer's hints)
   ImGuiID settings_row_focus_ = 0;  // the Settings row in focus last (right from a category returns to it)
   // Launcher 3.22, the rows as an accordion: how open each row is (0 small, 1 the big row; by its ImGuiID), the rows'
@@ -604,6 +606,48 @@ class App {
   std::string mod_packs_notice_;  // under the folder: what the last addition or preparation did
   bool mod_packs_notice_error_ = false;
   int mod_packs_focus_kind_ = 0;  // the footer's hints: 0 the card, 1 a pack, 2 the pack being prepared
+
+  // The Mods tab's Characters section (launcher next, character_import.h, page_characters.cpp; game::kCharacterImport):
+  // each source game's state (its files found through the profile store, its pack, the looks imported), read on a
+  // thread when the section is first shown and after each change; an import on a thread of its own, its progress in
+  // the source's card (Cancel stops it); a disc image or a game folder's default.xex chosen by the player. Each look
+  // switched on or off (Options::imported_off); a character's switch sets all its looks.
+  struct CharacterSource {
+    SourceGame game = SourceGame::kGh3;
+    std::filesystem::path found;      // its files (an installed recomp's), empty: not found
+    std::string found_name;           // that recomp's name in the profile store
+    bool imported = false;            // its pack is in the Mods folder
+    uint64_t bytes = 0;               // the pack's archive and definitions
+    std::vector<ImportedLook> looks;  // in the definitions' order
+  };
+  struct CharacterImportJob {
+    SourceGame game = SourceGame::kGh3;
+    std::string source;  // UTF-8, for the card and the log
+    std::atomic<int> done{0}, total{0};
+    std::atomic<bool> cancel{false};
+    std::future<ImportResult> result;
+    std::chrono::steady_clock::time_point start;
+  };
+  void CharactersCategory(const ImRect& rect);
+  void PollCharacters();
+  void ReadCharacterSources();
+  void BrowseCharacterSource(SourceGame game);
+  void StartCharacterImport(SourceGame game, const std::filesystem::path& source);
+  void RemoveImportedCharacters(SourceGame game);
+  void SetLooksOn(const std::vector<std::string>& ids, bool on);
+  bool CharacterImportRunning() const { return character_import_ != nullptr; }
+  std::future<std::vector<CharacterSource>> character_scan_;
+  std::optional<std::vector<CharacterSource>> character_sources_;
+  bool character_rescan_ = false;  // a change while the sources were read: read them again
+  std::unique_ptr<CharacterImportJob> character_import_;
+  std::shared_ptr<DialogResult> character_dialog_ = std::make_shared<DialogResult>();
+  SourceGame character_dialog_game_ = SourceGame::kGh3;
+  std::string characters_notice_;  // under a source's name: what the last import or removal did
+  bool characters_notice_error_ = false;
+  SourceGame characters_notice_game_ = SourceGame::kGh3;  // the source game it is about
+  std::map<std::string, bool> character_group_open_;  // a character's looks shown, by "<game>/<group>"
+  int characters_focus_kind_ = 0;  // the footer's hints: 0 a button, 1 a character, 2 a look, 3 a game, 4 a band
+  std::string character_pack_to_enable_;  // a pack just imported: switched on once the Mods folder is read again
 
   // The profiles (page_profile.cpp, profile_store.h): the first profile's dialog when there is none, and this
   // installation's saves from before the profiles copied into the current one.

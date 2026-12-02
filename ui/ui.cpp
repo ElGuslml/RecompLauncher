@@ -1198,6 +1198,18 @@ void DrawToggle(ImVec2 pos, bool value, bool enabled, bool mixed, bool hovered) 
   FillRect(ImRect(ImVec2(knob_x, rect.Min.y + Px(5.0f)), ImVec2(knob_x + Px(20.0f), rect.Min.y + Px(25.0f))), knob, 10.0f);
 }
 
+bool ArrowButton(const char* id, ImVec2 pos, bool left, bool active) {
+  ImRect rect(pos, ImVec2(pos.x + Px(28.0f), pos.y + Px(28.0f)));
+  ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+  ItemState state = Item(id, rect);
+  ImGui::PopItemFlag();
+  if (state.hovered) FillRect(rect, Fade(col::kFocus, 0.08f), 14.0f);
+  // While the row is changing (A), the arrows in the accent: left and right step it.
+  DrawIcon(left ? Icon::kChevronLeft : Icon::kChevronRight, ImVec2(pos.x + Px(2.0f), pos.y + Px(2.0f)), 24.0f,
+           active ? col::kAccent : state.hovered ? col::kText : col::kTextSoft, active ? 2.4f : 1.9f);
+  return state.pressed;
+}
+
 bool Toggle(const char* id, ImVec2 pos, bool* value, bool enabled, bool mixed, bool navigable) {
   ImRect rect(pos, ImVec2(pos.x + Px(52.0f), pos.y + Px(30.0f)));
   if (!navigable) ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);

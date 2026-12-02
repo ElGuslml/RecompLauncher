@@ -50,6 +50,11 @@ function(recomp_launcher_add target)
       "${dir}/dlc.cpp"
       "${dir}/page_mod_packs.cpp"
       "${dir}/mod_packs.cpp"
+      "${dir}/page_characters.cpp"
+      "${dir}/character_import.cpp"
+      "${dir}/gh_formats.cpp"
+      "${dir}/gh_models.cpp"
+      "${dir}/hair_cloth.cpp"
       "${dir}/page_pipelines.cpp"
       "${dir}/pipelines.cpp"
       "${dir}/iso.cpp"
@@ -79,7 +84,7 @@ function(recomp_launcher_add target)
   endif()
   # The game's folder first: its game.h and palette.h are what the common code includes.
   target_include_directories(${target} PRIVATE "${ARG_GAME_DIR}" "${dir}" ${ARG_INCLUDE_DIRS} "${dir}/thirdparty/nanosvg"
-      "${ARG_SDK_DIR}/thirdparty/imgui/backends" "${ARG_SDK_DIR}/thirdparty/tomlplusplus"
+      "${dir}/thirdparty/stb" "${ARG_SDK_DIR}/thirdparty/imgui/backends" "${ARG_SDK_DIR}/thirdparty/tomlplusplus"
       "${ARG_SDK_DIR}/thirdparty/inja/third_party/include" "${ARG_SDK_DIR}/thirdparty/stb")
   target_link_libraries(${target} PRIVATE imgui SDL3::SDL3 d3d11 dxgi d3dcompiler shcore windowscodecs ole32 winhttp
       bcrypt shell32 secur32 iphlpapi ws2_32)

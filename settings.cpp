@@ -1,6 +1,7 @@
 // The launcher's settings (settings.h).
 
 #include "settings.h"
+#include "character_import.h"
 #include "dlc.h"
 #include "texts.h"
 
@@ -717,6 +718,16 @@ Options OptionsFromConfig(const Config& c, unsigned primary_dpi) {
     o.highway_recent = SplitList(GetEscapedString(c, "launcher_highway_recent"), '|');
     if (o.highway_recent.size() > kHighwayRecentCount) o.highway_recent.resize(kHighwayRecentCount);
   }
+  if (game::kCharacterImport) {
+    o.imported_off = SplitList(GetEscapedString(c, "imported_characters_off"), '|');
+    for (const SourceGameInfo& info : SourceGames()) {
+      if (!info.band_cvar || info.band_looks.empty()) continue;
+      const std::string value = GetString(c, info.band_cvar);
+      const bool known = std::find_if(info.band_looks.begin(), info.band_looks.end(),
+                                      [&](const char* v) { return value == v; }) != info.band_looks.end();
+      o.band_looks[info.band_cvar] = known ? value : info.band_looks.front();
+    }
+  }
   // Off where the game has no such row (game::kHasLowLatencyAudio), whatever an older launcher left in the file.
   o.audio_exclusive = game::kHasLowLatencyAudio && GetBool(c, "audio_wasapi_exclusive", false);
   o.debug_hotkeys = GetBool(c, "debug_hotkeys", false);
@@ -1378,6 +1389,16 @@ bool SaveOptions(const Settings& s) {
     f << gallery.favorites_cvar << " = \"" << Escaped(JoinList(o.highway_favorites)) << "\"\n";
     f << gallery.dim_cvar << " = \"" << o.highway_dim << "\"\n";
     f << gallery.image_dims_cvar << " = \"" << Escaped(JoinList(dims)) << "\"\n";
+  }
+  // The imported characters left out (launcher next, game::kCharacterImport): the game reads it at its start.
+  if (game::kCharacterImport) {
+    f << "imported_characters_off = \"" << Escaped(JoinList(o.imported_off)) << "\"\n";
+    // Each source game's band in its songs (Mods > Characters): off, or the look it plays in.
+    for (const SourceGameInfo& info : SourceGames()) {
+      if (!info.band_cvar || info.band_looks.empty()) continue;
+      auto it = o.band_looks.find(info.band_cvar);
+      f << info.band_cvar << " = \"" << (it != o.band_looks.end() ? it->second : info.band_looks.front()) << "\"\n";
+    }
   }
   // The sound in exclusive mode (WASAPI), past Windows' audio engine; the shared output when the device refuses.
   f << "audio_wasapi_exclusive = " << boolean(o.audio_exclusive) << "\n";

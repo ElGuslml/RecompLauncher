@@ -47,6 +47,7 @@ Page TabOf(Page page) {
     case Page::kModsSound:
     case Page::kModsTools:
     case Page::kModsPacks:
+    case Page::kModsCharacters:
       return Page::kModsHighway;
     case Page::kProfiles:
     case Page::kProfile:
@@ -545,6 +546,24 @@ std::vector<App::Hint> App::PageHints() const {
                   {HintKey::kB, t_.hint_back}};
         case 2:
           return {{HintKey::kA, t_.cancel}, {HintKey::kY, t_.more_info}, {HintKey::kB, t_.hint_back}};
+        default:
+          return {{HintKey::kA, t_.hint_select}, {HintKey::kY, t_.more_info}, {HintKey::kB, t_.hint_back}};
+      }
+    case Page::kModsCharacters:
+      // A game's buttons, a game or a character (A opens it, X switches all of it), a look (A switches it), a game's
+      // songs' band (A changes it; then left and right step it, A ends).
+      if (AnyRowEditing()) return {{HintKey::kArrows, t_.hint_change}, {HintKey::kA, t_.hint_done}};
+      switch (characters_focus_kind_) {
+        case 4:
+          return {{HintKey::kA, t_.hint_edit}, {HintKey::kY, t_.more_info}, {HintKey::kB, t_.hint_back}};
+        case 1:
+          return {{HintKey::kA, t_.characters_hint_open}, {HintKey::kX, t_.characters_hint_all},
+                  {HintKey::kY, t_.more_info}, {HintKey::kB, t_.hint_back}};
+        case 2:
+          return {{HintKey::kA, t_.dlc_hint_toggle}, {HintKey::kY, t_.more_info}, {HintKey::kB, t_.hint_back}};
+        case 3:
+          return {{HintKey::kA, t_.characters_hint_open_game}, {HintKey::kX, t_.characters_hint_all},
+                  {HintKey::kY, t_.more_info}, {HintKey::kB, t_.hint_back}};
         default:
           return {{HintKey::kA, t_.hint_select}, {HintKey::kY, t_.more_info}, {HintKey::kB, t_.hint_back}};
       }

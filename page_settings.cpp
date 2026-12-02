@@ -91,13 +91,13 @@ constexpr float kNoticeBelow = 5.0f;
 constexpr Type kNoticeText{Font::kRegular, 15};
 
 // The categories (launcher 3.30): the Mods tab's sections, then the Settings tab's categories, each in its pages' order
-// (Page::kModsHighway to Page::kModsPacks, Page::kDisplay to Page::kUpdates).
+// (Page::kModsHighway to Page::kModsCharacters, Page::kDisplay to Page::kUpdates).
 enum Category {
   kCategoryHighway, kCategoryGameplay, kCategoryStage, kCategorySound, kCategoryTools, kCategoryPacks,
-  kCategoryDisplay, kCategoryGraphics, kCategoryEffects, kCategoryAudio, kCategoryGame, kCategoryOnline, kCategoryUpdates,
+  kCategoryCharacters, kCategoryDisplay, kCategoryGraphics, kCategoryEffects, kCategoryAudio, kCategoryGame, kCategoryOnline, kCategoryUpdates,
   kCategoryCount
 };
-static_assert(int(Page::kModsPacks) - int(Page::kModsHighway) == kCategoryPacks - kCategoryHighway);
+static_assert(int(Page::kModsCharacters) - int(Page::kModsHighway) == kCategoryCharacters - kCategoryHighway);
 static_assert(int(Page::kUpdates) - int(Page::kDisplay) == kCategoryUpdates - kCategoryDisplay);
 
 int CategoryOf(Page page) {
@@ -139,6 +139,8 @@ bool ModsSectionHasRows(int section) {
       return has({game::ToggleGroup::kModsSound});
     case 5:
       return game::kHasModPacks;
+    case 6:
+      return game::kHasModPacks && game::kCharacterImport;
     default:
       return true;
   }
@@ -166,19 +168,6 @@ void FadeVertices(ImDrawList* draw, int start, float alpha) {
     uint32_t a = (c >> IM_COL32_A_SHIFT) & 0xFF;
     c = (c & ~IM_COL32_A_MASK) | (uint32_t(float(a) * std::max(alpha, 0.0f) + 0.5f) << IM_COL32_A_SHIFT);
   }
-}
-
-// A chevron of the focused row (the mouse's; the controller steps with left and right).
-bool ArrowButton(const char* id, ImVec2 pos, bool left, bool active = false) {
-  ImRect rect(pos, ImVec2(pos.x + Px(28.0f), pos.y + Px(28.0f)));
-  ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-  ItemState state = Item(id, rect);
-  ImGui::PopItemFlag();
-  if (state.hovered) FillRect(rect, Fade(col::kFocus, 0.08f), 14.0f);
-  // While the row is changing (A), the arrows in the accent: left and right step it.
-  DrawIcon(left ? Icon::kChevronLeft : Icon::kChevronRight, ImVec2(pos.x + Px(2.0f), pos.y + Px(2.0f)), 24.0f,
-           active ? col::kAccent : state.hovered ? col::kText : col::kTextSoft, active ? 2.4f : 1.9f);
-  return state.pressed;
 }
 
 // "experimental" as a chip's text: its first letter in capitals (the five languages' words start with an ASCII one).
@@ -272,12 +261,13 @@ void App::SettingsPage(const ImRect& rect) {
   std::vector<OptionRow> rows;
   const char* online_intro = game::kOnlineByAddress ? t_.settings_intro_online : t_.settings_intro_online_steam;
   const char* const category_labels[] = {t_.group_highway, t_.group_gameplay, t_.group_stage,  t_.group_sound,
-                                         t_.group_tools,   t_.group_packs,    t_.nav_display,  t_.nav_graphics,
+                                         t_.group_tools,   t_.group_packs,    t_.group_characters,
+                                         t_.nav_display,   t_.nav_graphics,
                                          t_.nav_effects,   t_.nav_audio,      t_.nav_game,     t_.nav_online,
                                          t_.nav_updates};
   const char* const intros[] = {t_.mods_intro_highway,     t_.mods_intro_gameplay,    t_.mods_intro_stage,
                                 t_.mods_intro_sound,       t_.mods_intro_tools,       t_.mods_intro_packs,
-                                t_.settings_intro_display, t_.settings_intro_graphics, t_.settings_intro_effects,
+                                t_.mods_intro_characters,  t_.settings_intro_display, t_.settings_intro_graphics, t_.settings_intro_effects,
                                 t_.settings_intro_audio,   t_.settings_intro_game,    online_intro,
                                 t_.settings_intro_updates};
   static_assert(std::size(category_labels) == kCategoryCount && std::size(intros) == kCategoryCount);
@@ -1431,7 +1421,7 @@ void App::SettingsPage(const ImRect& rect) {
     // The Mods tab's sections that have rows (the Tools' Debug keys in every game), Settings' categories.
     std::vector<std::pair<Page, const char*>> categories;
     const int first = mods_tab ? kCategoryHighway : kCategoryDisplay;
-    const int last = mods_tab ? kCategoryPacks : kCategoryUpdates;
+    const int last = mods_tab ? kCategoryCharacters : kCategoryUpdates;
     for (int c = first; c <= last; ++c) {
       if ((c == kCategoryEffects && !has_effects) || (c == kCategoryOnline && !game::kHasOnline)) continue;
       if (mods_tab && c != kCategoryTools && !ModsSectionHasRows(c - kCategoryHighway)) continue;
@@ -1515,6 +1505,22 @@ void App::SettingsPage(const ImRect& rect) {
     DrawIcon(Icon::kInfo, ImVec2(foot.Min.x, note_y + (Px(14.0f) * 1.4f - Px(18.0f)) * 0.5f), 18.0f, col::kTextDim,
              1.9f);
     DrawParagraph(kNote, ImVec2(note_x, note_y), note_width, 1.4f, col::kTextMuted, t_.mod_packs_note);
+    return;
+  }
+  // Mods > Characters (launcher next): the other games' characters, page_characters.cpp's; at the foot what an import
+  // reads and writes.
+  if (category == kCategoryCharacters) {
+    CharactersCategory(ImRect(ImVec2(rows_left, page_top + Px(68.0f)), ImVec2(rows_right, foot_top - Px(8.0f))));
+    ImRect foot(ImVec2(rows_left, foot_top), ImVec2(rows_right, foot_top + Px(52.0f)));
+    FillRect(ImRect(foot.Min, ImVec2(foot.Max.x, foot.Min.y + Snap(Px(1.0f)))), col::kHairline);
+    constexpr Type kNote{Font::kRegular, 14};
+    const float note_x = foot.Min.x + Px(28.0f);
+    const float note_width = foot.Max.x - note_x;
+    const float note_y =
+        foot.GetCenter().y - DrawParagraph(kNote, ImVec2(0, 0), note_width, 1.4f, 0, t_.characters_note, false) * 0.5f;
+    DrawIcon(Icon::kInfo, ImVec2(foot.Min.x, note_y + (Px(14.0f) * 1.4f - Px(18.0f)) * 0.5f), 18.0f, col::kTextDim,
+             1.9f);
+    DrawParagraph(kNote, ImVec2(note_x, note_y), note_width, 1.4f, col::kTextMuted, t_.characters_note);
     return;
   }
   // The Highway section's preview or gallery (launcher 3.30), at the rows' right.

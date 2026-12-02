@@ -249,6 +249,10 @@ bool Toggle(const char* id, ImVec2 pos, bool* value, bool enabled = true, bool m
 // A switch drawn, not an item (a row that is the item draws its own value as one).
 void DrawToggle(ImVec2 pos, bool value, bool enabled = true, bool mixed = false, bool hovered = false);
 
+// A chevron of a row's value, 28 x 28 dp at `pos`, the mouse's only (the controller steps the row with left and right
+// while it changes). `active`: the row is changing (the accent). True when clicked.
+bool ArrowButton(const char* id, ImVec2 pos, bool left, bool active = false);
+
 // A small chip beside a value ("Your screen", "Recommended", "Experimental"), 24 dp high, its left edge at `pos.x` and
 // centred on `pos.y`; its width in pixels. `warning`: written in the warning color (what is experimental).
 float ChipWidth(std::string_view text);
