@@ -2,6 +2,26 @@
 
 The launcher's versions (`launcher_version.h`). Each game shows its own version beside it.
 
+## 3.43.0
+
+Song packages told apart by their songs (2026-12-04, The Beatles: Rock Band: testers whose DLC folder also held the
+other Rock Bands' packages got their songs in the game's list, which did not play, and the game can close at its start
+with the first Rock Band's):
+- `DlcRule::song_origin` (game_types.h): the game reads a package whose `songs\songs.dta` gives a song this
+  `game_origin` (`"beatles"`); the others are turned off as any package the rule leaves out, and the player can turn
+  them on. The DLC folder's scan reads that file of each package (`ReadPackageInfo`, along its blocks: a few KB, at
+  most 16 MB), the extracted packages' check (kInstall) its copy on disk. The header's title ID cannot tell: the
+  community's packages for one game carry its title ID or another one (the dashboard's FFFE07D1).
+- `DlcForeign::kSongsFail`: the page's note for them, "its songs are in the song list but do not play, and some close
+  the game" (`dlc_foreign_songs`, in the five languages).
+- The DLC page names the group of the game's own title ID after the game (`game::kName`), not after its packages'
+  headers: The Beatles: Rock Band's community packages say "Rock Band 3" there, and its group looked like Rock Band 3's
+  packages turned on. Every game: its own group shows its name (its official packages spelled it in several ways).
+- With `song_origin`, a package whose songs the game reads is in the game's own group whatever its header's title ID:
+  The Beatles: Rock Band's community packages carry 454108B1 or the dashboard's FFFE07D1 ("Rock Band 0", a group of
+  its own before).
+A game without `song_origin` (every other game) reads the packages as before: no change needed.
+
 ## 3.42.0
 
 The Mods tab's **Characters** section (2026-11-30, GH Warriors of Rock: characters of the player's other Guitar Hero
