@@ -332,6 +332,9 @@ inline constexpr bool kHasModPacks = false;
 // (Mods\imported-<game>), every character and look switched on or off (imported_characters_off). Needs kHasModPacks.
 // False: no section, and the options file gains no key.
 inline constexpr bool kCharacterImport = false;
+// The "In a song" rows' open note on Guitar Hero III's layout (kHasGh3PadLayout, launcher 3.44): a Guitar Hero game's
+// bass plays it. False: no row, for a game without open notes (Rock Band's), and the SDK's binding of it stays as it is.
+inline constexpr bool kHasOpenNote = true;
 }  // namespace defaults
 using namespace defaults;
 

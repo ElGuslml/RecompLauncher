@@ -2,6 +2,19 @@
 
 The launcher's versions (`launcher_version.h`). Each game shows its own version beside it.
 
+## 3.44.0
+
+Guitar Hero III's layout in a game whose own controller code plays it (2026-12-06, The Beatles: Rock Band and Rock
+Band 2: Harmonix's joypad guitar, frets on LT, LB, RB, RT and A, a fret pressed strums, Overdrive on Back; their
+`src/controller_layout.cpp`):
+- `game::kHasOpenNote` (game_types.h's defaults, true): false hides the "In a song" rows' open note, for a game without
+  open notes. The SDK's binding of it is left as it is.
+- Three optional texts of the game's own (`GameTexts`, game.cpp), read only where the game's game.h declares them
+  (`requires`): `gh3_layout_tip` and `gh3_keyboard_tip`, the help's tips for a controller's and the keyboard's Play
+  style (the launcher's say "Guitar Hero III's own controller code" and name the open note), and `song_star`, the
+  "In a song" row of Star Power (Rock Band's Overdrive, Beatlemania).
+A game that declares none of them is as before: no change needed.
+
 ## 3.43.0
 
 Song packages told apart by their songs (2026-12-04, The Beatles: Rock Band: testers whose DLC folder also held the
