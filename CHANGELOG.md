@@ -2,6 +2,14 @@
 
 The launcher's versions (`launcher_version.h`). Each game shows its own version beside it.
 
+## 3.45.0
+
+Builds with the ReXGlue SDK 0.13 too (2026-12-07, The Beatles: Rock Band's move to it): that SDK builds Dear ImGui into
+its rexbase library and SDL3 as a DLL, with no `imgui` target, so `RecompLauncher.cmake` compiles ImGui's sources itself
+when the SDK has no such target, and links SDL3's DLL (beside the game's executable already). Nothing else changes:
+the launcher still writes the settings' names before SDK 0.13, which that SDK reads as aliases (its feat/sdk-0.13
+change 141), so one launcher serves the games on either SDK.
+
 ## 3.44.0
 
 Guitar Hero III's layout in a game whose own controller code plays it (2026-12-06, The Beatles: Rock Band and Rock

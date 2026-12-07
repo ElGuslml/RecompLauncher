@@ -86,7 +86,18 @@ function(recomp_launcher_add target)
   target_include_directories(${target} PRIVATE "${ARG_GAME_DIR}" "${dir}" ${ARG_INCLUDE_DIRS} "${dir}/thirdparty/nanosvg"
       "${dir}/thirdparty/stb" "${ARG_SDK_DIR}/thirdparty/imgui/backends" "${ARG_SDK_DIR}/thirdparty/tomlplusplus"
       "${ARG_SDK_DIR}/thirdparty/inja/third_party/include" "${ARG_SDK_DIR}/thirdparty/stb")
-  target_link_libraries(${target} PRIVATE imgui SDL3::SDL3 d3d11 dxgi d3dcompiler shcore windowscodecs ole32 winhttp
+  # Dear ImGui: the SDK's imgui target where it has one (before 0.13); SDK 0.13 builds it into its rexbase library for
+  # the game, so the launcher compiles its sources itself, with ImGui's default configuration.
+  if(TARGET imgui)
+    target_link_libraries(${target} PRIVATE imgui)
+  else()
+    target_sources(${target} PRIVATE "${ARG_SDK_DIR}/thirdparty/imgui/imgui.cpp"
+        "${ARG_SDK_DIR}/thirdparty/imgui/imgui_draw.cpp" "${ARG_SDK_DIR}/thirdparty/imgui/imgui_tables.cpp"
+        "${ARG_SDK_DIR}/thirdparty/imgui/imgui_widgets.cpp")
+    target_include_directories(${target} PRIVATE "${ARG_SDK_DIR}/thirdparty/imgui")
+  endif()
+  # SDL3: static before SDK 0.13, its DLL with 0.13 (SDL3.dll, beside the game's executable already).
+  target_link_libraries(${target} PRIVATE SDL3::SDL3 d3d11 dxgi d3dcompiler shcore windowscodecs ole32 winhttp
       bcrypt shell32 secur32 iphlpapi ws2_32)
   # Xbox One guitars' tilt through GameInput, as the SDK's SDL driver reads it (an SDK with its GameInput header and
   # reader, the ghmetal line's change 110; without them the Controls page reads those guitars as SDL gives them).
