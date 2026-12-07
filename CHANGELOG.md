@@ -2,6 +2,13 @@
 
 The launcher's versions (`launcher_version.h`). Each game shows its own version beside it.
 
+## 3.45.1
+
+The Controls page reads Xbox One guitars' tilt through GameInput with the ReXGlue SDK 0.13 too (2026-12-07): that SDK
+keeps GameInput's reader in `src/hid/sdl3` (its feat/sdk-0.13 changes 110 and 114), where `RecompLauncher.cmake` now
+looks first, before the older SDKs' `src/input/sdl`. Without either the page reads those guitars as SDL gives them, as
+before.
+
 ## 3.45.0
 
 Builds with the ReXGlue SDK 0.13 too (2026-12-07, The Beatles: Rock Band's move to it): that SDK builds Dear ImGui into
