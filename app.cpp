@@ -318,6 +318,8 @@ void App::GameExited(uint32_t exit_code) {
   result_ = Result::kNone;
   game_running_ = false;
   game_exit_code_ = exit_code;
+  // The game's own rows as the game left them in the options file (its menu changes them while it runs).
+  ReloadGameRows(settings_);
   CountSession(true);
   Navigate(Page::kPlay, false);
   focus_page_ = true;

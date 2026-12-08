@@ -2,6 +2,15 @@
 
 The launcher's versions (`launcher_version.h`). Each game shows its own version beside it.
 
+## 3.46.0
+
+The game's own rows read again when the game ends (2026-12-07, The Beatles: Rock Band's game menu, the ReXGlue SDK's
+`IUISystem::SetGameMenu`, its change 142 on the fork's feat/ingame-menu branch: BACK held for 2 seconds changes the note
+highway's rows while the game runs, and writes them into the options file): `ReloadGameRows` (settings.h), called by
+`App::GameExited`, takes the game's switches and rows with several values (`game::kToggles`, `game::kChoices`) from the
+file as `LoadSettings` does, so the pages show what the game left and the launcher's next save keeps it. Every other
+option stays as the launcher had it. A game without such a menu writes nothing there: no change.
+
 ## 3.45.1
 
 The Controls page reads Xbox One guitars' tilt through GameInput with the ReXGlue SDK 0.13 too (2026-12-07): that SDK
