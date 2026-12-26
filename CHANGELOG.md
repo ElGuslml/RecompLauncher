@@ -3,6 +3,14 @@
 GXNova Launcher's versions (`include/launcher_version.h`), newest first. Each game shows its own version beside it.
 Versions up to 3.46.0 were released as RecompLauncher. The paths in older entries are of the tree as it was then.
 
+## Unreleased
+
+- World Tour: Definitive Edition's songs: hundreds that were left out are converted (Guitar Hero Van Halen's, World
+  Tour's downloaded ones, those with GH Metallica's drummer, and those that name their files in another way or have no
+  scripts), and some no longer crash the game as they start. Their folders are found in whatever case they are written
+  (`Content/MUSIC`), for a file system that tells them apart. The next scan offers to convert the ones already there
+  again.
+
 ## 4.2.0
 
 - **License: GPL 3.0 only, with additional terms** (`ADDITIONAL-TERMS.md`), instead of MIT, the importers included. A
