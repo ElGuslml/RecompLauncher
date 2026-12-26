@@ -26,6 +26,9 @@ constexpr Bump kBumps[] = {
     // the face. World Tour's 2 and 3 were steps on the way, never released.
     {SourceGame::kGhwt, ImportKind::kCharacters, 4},
     {SourceGame::kGhm, ImportKind::kCharacters, 3},
+    // The outfits WoR keeps in its files but shows in no menu, Frankenrocker and the gold one; Casey's Flying Trapeze on
+    // the stage instead of floating over it.
+    {SourceGame::kGh5, ImportKind::kCharacters, 2},
     // The stage's spotlights and the band's shadows, which the venues of World Tour's era were imported without.
     {SourceGame::kGhwt, ImportKind::kVenues, 2},
     {SourceGame::kGhm, ImportKind::kVenues, 2},
