@@ -3,6 +3,13 @@
 GXNova Launcher's versions (`include/launcher_version.h`), newest first. Each game shows its own version beside it.
 Versions up to 3.46.0 were released as RecompLauncher. The paths in older entries are of the tree as it was then.
 
+## Unreleased
+
+- Guitar Hero 5's characters: 22 looks more, 43 in all. Warriors of Rock keeps 20 outfits of its rockers, Frankenrocker
+  and the gold character in its files but shows them in no menu, and the import left them out as ones the game has.
+  Casey's Flying Trapeze no longer floats over the stage. DLC > Import offers to import them again. A game changes
+  nothing.
+
 ## 4.2.0
 
 - **License: GPL 3.0 only, with additional terms** (`ADDITIONAL-TERMS.md`), instead of MIT, the importers included. A

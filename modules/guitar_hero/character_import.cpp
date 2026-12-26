@@ -1994,8 +1994,10 @@ ImportResult ImportWt(const WtGame& game, const SourceFiles& files, const std::f
 // drummer one is GH_Drummer_<the rest>), the character, its name and the look's name as keys of the game's texts (the
 // GHRockers profile's fullname or a celebrity's look's; frontend_desc, 0 for a celebrity's: Outfit N), WoR's preset of
 // the same character when there is one. The looks: every CAS_Full_Body mesh WoR does not have, or has as another model
-// (its twin lacks some of the look's material names: an outfit WoR replaced), one per mesh. Names and numbers of the
-// game's own scripts (build_gh5_cast.py made these); the models and the texts come from the player's copy.
+// (its twin lacks some of the look's material names: an outfit WoR replaced), one per mesh; and GH5's that WoR keeps
+// but never shows (the last of kGh5Looks): the model and its CAS_Full_Body entry are in WoR's files, with no name, and
+// no profile of WoR's wears it, so none of its menus has it. Names and numbers of the game's own scripts
+// (build_gh5_cast.py made these); the models and the texts come from the player's copy.
 // GH5's and Band Hero's guest artists' songs (Gustavo: the guest only, No Doubt whole):
 // WoR's name of the song, its title and artist keys (WoR's gh5_0 / gh5_1_songlist_props, whose band field names the
 // guest band the game never uses), our looks in the song's positions (its game's band; "" the player's), and whether
@@ -2083,6 +2085,29 @@ constexpr Gh5Look kGh5Looks[] = {
     {"Matt_Bellamy", "models/GH_Rockers/MattBellamy/M_Bellamy", "GH_Rocker_M_Bellamy_1", "M_Bellamy", 0x0CCBF66E, 0, nullptr, false},
     {"KurtCobain", "models/GH_Rockers/KurtCobain/KurtCobain", "GH_Rocker_Kurt_1", "KurtCobain", 0xF3647AE9, 0, nullptr, false},
     {"ShirleyManson", "models/GH_Rockers/ShirleyManson/ShirleyManson", "GH_Rocker_ShirleyManson_1", "ShirleyManson", 0x99902597, 0, nullptr, true},
+    // In WoR's files too, in none of its menus.
+    {"Lars_3", "models/GH_Rockers/Lars/Lars_3", "GH_Rocker_Lars_3", "Lars", 0x9DD7644F, 0xA395CB5D, "GH_Rocker_Lars", false},
+    {"Lars_4", "models/GH_Rockers/Lars/Lars_4", "GH_Rocker_Lars_4", "Lars", 0x9DD7644F, 0x5BAD509A, "GH_Rocker_Lars", false},
+    {"Casey_3", "models/GH_Rockers/Casey/Casey_3", "GH_Rocker_Casey_3", "Casey", 0xD88AEFC7, 0xAB075347, "GH_Rocker_Casey", true},
+    {"Casey_4", "models/GH_Rockers/Casey/Casey_4", "GH_Rocker_Casey_4", "Casey", 0xD88AEFC7, 0xB8A5A0CF, "GH_Rocker_Casey", true},
+    {"Clive_2", "models/GH_Rockers/Clive/Clive_2", "GH_Rocker_Clive_2", "Clive", 0xCCB97235, 0x64CDA132, nullptr, false},
+    {"Clive_3", "models/GH_Rockers/Clive/Clive_3", "GH_Rocker_Clive_3", "Clive", 0xCCB97235, 0xB2484B2B, nullptr, false},
+    {"Clive_4", "models/GH_Rockers/Clive/Clive_4", "GH_Rocker_Clive_4", "Clive", 0xCCB97235, 0x5B7551C8, nullptr, false},
+    {"Pandora_3", "models/GH_Rockers/Pandora/Pandora_3", "GH_Rocker_Pandora_3", "Pandora", 0xD26EBEF4, 0x1E4B5EEE, "GH_Rocker_Pandora", true},
+    {"Pandora_4", "models/GH_Rockers/Pandora/Pandora_4", "GH_Rocker_Pandora_4", "Pandora", 0xD26EBEF4, 0x65D372D7, "GH_Rocker_Pandora", true},
+    {"Eddie_2", "models/GH_Rockers/Eddie/Eddie_2", "GH_Rocker_Eddie_2", "Eddie", 0x91C2E6B5, 0x9EC204EE, nullptr, false},
+    {"Eddie_3", "models/GH_Rockers/Eddie/Eddie_3", "GH_Rocker_Eddie_3", "Eddie", 0x91C2E6B5, 0xAF16C5E3, nullptr, false},
+    {"Eddie_4", "models/GH_Rockers/Eddie/Eddie_4", "GH_Rocker_Eddie_4", "Eddie", 0x91C2E6B5, 0xF312CB64, nullptr, false},
+    {"Axel_3", "models/GH_Rockers/Axel/Axel_3", "GH_Rocker_Axel_3", "Axel", 0x0539AF5A, 0xC49CCDA8, "GH_Rocker_Axel", false},
+    {"Axel_4", "models/GH_Rockers/Axel/Axel_4", "GH_Rocker_Axel_4", "Axel", 0x0539AF5A, 0xB6AF61B2, "GH_Rocker_Axel", false},
+    {"Judy_4", "models/GH_Rockers/Judy/Judy_4", "GH_Rocker_Judy_4", "Judy", 0xA9028C21, 0x53281066, "GH_Rocker_Judy", true},
+    {"Izzy_2", "models/GH_Rockers/Izzy/Izzy_2", "GH_Rocker_Izzy_2", "Izzy", 0x3BA5CBC5, 0x4528A892, nullptr, false},
+    {"Izzy_3", "models/GH_Rockers/Izzy/Izzy_3", "GH_Rocker_Izzy_3", "Izzy", 0x3BA5CBC5, 0x1B097AA6, nullptr, false},
+    {"Izzy_4", "models/GH_Rockers/Izzy/Izzy_4", "GH_Rocker_Izzy_4", "Izzy", 0x3BA5CBC5, 0x4A95DC5C, nullptr, false},
+    {"Johnny_3", "models/GH_Rockers/Johnny/Johnny_3", "GH_Rocker_Johnny_3", "Johnny", 0x525FE42C, 0xD985DE8E, "GH_Rocker_Johnny", false},
+    {"Johnny_4", "models/GH_Rockers/Johnny/Johnny_4", "GH_Rocker_Johnny_4", "Johnny", 0x525FE42C, 0xB72F9DD8, "GH_Rocker_Johnny", false},
+    {"Frankenrocker", "models/GH_Rockers/Frankenrocker/Frankenrocker", "GH_Rocker_FrankenRocker_1", "Frankenrocker", 0x1D374FC1, 0, nullptr, false},
+    {"Silhouette_Gold", "models/gh_rockers/silhouette_gold", "GH_Rocker_Male", "Silhouette_Gold", 0xA6B94703, 0, nullptr, false},
 };
 constexpr Gh5Look kBhLooks[] = {
     {"Quinton_1", "models/GH_Rockers/Quinton/Quinton_1", "GH_Rocker_Quinton_1", "Quinton", 0x960585A9, 0x3ADAC740, nullptr, false},
@@ -2123,12 +2148,13 @@ constexpr Gh5Look kBhLooks[] = {
     {"Vbot", "models/GH_Rockers/VBot/VBot", "GH_Rocker_Casey_5", "VBot", 0x24F300AB, 0, nullptr, true},
     {"Silhouette_Gold", "models/gh_rockers/silhouette_gold", "GH_Rocker_Male", "Silhouette_Gold", 0xA6B94703, 0, nullptr, false},
 };
-// What a look's CAS_Full_Body entry in its own game says that WoR's like body may say otherwise (GH5's and Band
-// Hero's scripts\create_a_rocker\car_rocker_full_body.qb): large hands (Axel, Lars) and the heels' difference
-// animation (diff_anim, GH_Rocker_<diff_anim>: WoR has every one these name). Written for every look, so the like's
-// own never stays (Pandora's heels on Band Hero's Luna Bleue, none on Shirley Manson's). Not GH5's left-handed Kurt
-// (KurtCobainLefty, lefty = 1): WoR plays a left-handed guitarist with strums it does not have (GH_Male_GL_*), and the
-// character was not drawn (2026-12-02).
+// What a look's CAS_Full_Body entry in its own game says that WoR's like body may say otherwise (GH5's and Band Hero's
+// scripts\create_a_rocker\car_rocker_full_body.qb): large hands (Axel, Lars) and the heels' difference animation
+// (diff_anim, GH_Rocker_<diff_anim>: WoR has every one these name but GH5's female_heels_highplat_d, which it has as
+// female_heels_plat_d; the old name, still in WoR's own entries, left the character floating over the stage). Written
+// for every look, so the like's own never stays (Pandora's heels on Band Hero's Luna Bleue, none on Shirley Manson's).
+// Not GH5's left-handed Kurt (KurtCobainLefty, lefty = 1): WoR plays a left-handed guitarist with strums it does not
+// have (GH_Male_GL_*), and the character was not drawn (2026-12-02).
 struct Gh5BodyFields {
   bool large_hands = false;
   const char* diff_anim = nullptr;
@@ -2140,10 +2166,14 @@ Gh5BodyFields BodyFields(bool bh, std::string_view desc) {
   };
   static constexpr Row kGh5[] = {
       {"Lars_1", {true, nullptr}},  {"Lars_2", {true, nullptr}},
-      {"Casey_1", {false, "female_heels_high_d"}}, {"Casey_2", {false, "female_heels_highplat_d"}},
+      {"Casey_1", {false, "female_heels_high_d"}}, {"Casey_2", {false, "female_heels_plat_d"}},
       {"Pandora_1", {false, "female_heels_high_d"}}, {"Pandora_2", {false, "female_heels_high_d"}},
       {"Axel_1", {true, nullptr}},  {"Axel_2", {true, nullptr}},
       {"ShirleyManson", {false, "female_heels_high_d"}},
+      {"Lars_3", {true, nullptr}},  {"Lars_4", {true, nullptr}},
+      {"Pandora_3", {false, "female_heels_plat_d"}}, {"Pandora_4", {false, "female_heels_plat_d"}},
+      {"Axel_3", {true, nullptr}},  {"Axel_4", {true, nullptr}},
+      {"Frankenrocker", {true, nullptr}},
   };
   static constexpr Row kBh[] = {
       {"Casey_1", {false, "female_heels_high_d"}},  {"Casey_3", {false, "female_heels_high_d"}},
